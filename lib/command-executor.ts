@@ -9,6 +9,7 @@ import { tableForCommand } from "@/lib/command-tables";
 import type { CommandReply } from "@/lib/command-sync";
 import { commandRevisionsMatch } from "@/lib/command-revisions";
 import { resolveArchivedArguments } from "@/lib/queries/record-aliases";
+import {contactMergeIds} from "@/lib/contact-merge";
 
 type Result = { error?: string; success?: boolean; needsConfirmation?: boolean; [key: string]: unknown };
 class Refused extends Error { constructor(public result: Result) { super(result.error ?? "Save refused"); } }
@@ -46,6 +47,8 @@ export async function executeCommand(command: SavedCommand, userId: string): Pro
       // The claim, action writes, audit rows and canonical result commit together.
       const table = tableForCommand(command.action);
       const expected = Object.entries(command.revisions ?? {}).filter(([key]) => table && key.startsWith(`${table}:`));
+      const merging=command.action==="contacts.mergeContacts"?contactMergeIds(command.args):null;
+      if(merging?.some(id=>!command.revisions?.[`contacts:${id}`]))throw new Refused({error:"This merge needs the latest record versions for all selected contacts. Your input is preserved; load the latest details and review them before retrying."});
       if (table && expected.length) {
         if (!await commandRevisionsMatch(tx, table, expected)) throw new Refused({ error: "This record changed after you opened it. Your input is preserved; open the latest record and review your changes." });
       }

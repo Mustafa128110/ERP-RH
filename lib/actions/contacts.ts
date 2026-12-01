@@ -385,6 +385,7 @@ export async function updateContact(contactId: string, _prevState: ActionResult 
 // --- Merge contacts ----------------------------------------------------------
 
 export interface ContactMergeCandidate {
+  _revision: string;
   id: string;
   displayName: string;
   companyId: string | null;
@@ -401,6 +402,7 @@ export async function listContactMergeCandidates(): Promise<ContactMergeCandidat
 
   const rows = await db
     .select({
+      _revision: sql<string>`${contacts}.xmin::text`,
       id: contacts.id,
       displayName: contacts.displayName,
       companyId: contacts.companyId,

@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import {contactMergeIds,contactMergeRevisions} from "./contact-merge";
+import {correctionRead,correctionRevisionKeys} from "./correction-read";
+import type {SavedCommand,CommandValue} from "./command-protocol";
+
+const survivor="10000000-0000-0000-0000-000000000001",loser="10000000-0000-0000-0000-000000000002",other="10000000-0000-0000-0000-000000000003";
+const args=(ids:unknown=[survivor,loser],keep=survivor):CommandValue[]=>[null,{$form:[["contactIds",JSON.stringify(ids)],["survivorId",keep],["displayName","Merged contact"]]}];
+const failed:SavedCommand={id:crypto.randomUUID(),userId:"user",action:"contacts.mergeContacts",args:args(),path:"/contacts",label:"Merge Contacts",version:1,status:"failed",attempts:1,createdAt:1,updatedAt:2,revisions:{[`contacts:${survivor}`]:"16001"},error:"This record changed after you opened it."};
+assert.deepEqual(contactMergeIds(failed.args),[survivor,loser]);
+assert.deepEqual(correctionRead(failed),{action:"contacts.getContactsForEdit",args:[[survivor,loser]]},"an old one-contact version map must reload every contact in the saved selection");
+assert.deepEqual(correctionRead({...failed,revisions:{}}),correctionRead(failed),"merges saved without any version metadata remain recoverable");
+assert.deepEqual(correctionRevisionKeys(failed),[`contacts:${survivor}`,`contacts:${loser}`],"review cannot accept a response that omits the losing contact");
+const candidates=[{id:survivor,_revision:"17001"},{id:loser,_revision:"17002"},{id:other,_revision:"17003"}];
+assert.deepEqual(contactMergeRevisions([survivor,loser],candidates),{[`contacts:${survivor}`]:"17001",[`contacts:${loser}`]:"17002"},"a merge uses its freshly loaded candidate versions, independently of previous hover reads");
+assert.equal(contactMergeRevisions([survivor,loser],[candidates[0]]),null,"missing contact versions must never silently weaken concurrency protection");
+assert.equal(contactMergeRevisions([survivor,loser],[candidates[0],{id:loser,_revision:"bad"}]),null);
+assert.equal(contactMergeRevisions([survivor],candidates),null);
+assert.deepEqual(contactMergeIds(args([survivor,loser,loser])),[survivor,loser]);
+assert.equal(contactMergeIds(args([survivor,loser],other)),null);
+for(const value of [null,{},[survivor],"not an array",[survivor,12],[survivor,"not a uuid"]])assert.equal(contactMergeIds(args(value)),null);
+assert.equal(contactMergeIds([null,{$form:[["contactIds","broken JSON"],["survivorId",survivor]]}]),null);
+assert.equal(correctionRead({...failed,args:args([survivor])}),null);
+const changed={...failed,args:args([survivor,other])};
+assert.deepEqual(correctionRead(changed),{action:"contacts.getContactsForEdit",args:[[survivor,other]]},"editing the selection must reload the new selection rather than the original version keys");
+assert.deepEqual(correctionRevisionKeys(changed),[`contacts:${survivor}`,`contacts:${other}`]);
+assert.deepEqual(correctionRead({...failed,action:"contacts.updateContact",args:[survivor,null,{$form:[]}]}),{action:"contacts.getContactsForEdit",args:[[survivor]]},"ordinary contact edit recovery keeps its existing behavior");
+console.log("contact merge snapshots and legacy saved-work recovery checks passed");

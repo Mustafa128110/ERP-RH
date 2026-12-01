@@ -4,6 +4,7 @@ import { useActionState, useEffect, useMemo, useState } from "react";
 import { listContactMergeCandidates, mergeContacts, type ContactMergeCandidate } from "@/lib/client-actions/contacts";
 import { Dialog } from "@/components/ui/Dialog";
 import { inputClass, labelClass, labelTextClass, submitClass, errorTextClass } from "@/components/ui/form-styles";
+import {contactMergeRevisions} from "@/lib/contact-merge";
 
 // Folding duplicate contacts into one. The list is every contact in scope; tick
 // the ones that are the same person, say which row survives, and choose the name
@@ -17,11 +18,14 @@ export function MergeContactsDialog({ onClose, onDone }: { onClose: () => void; 
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [survivorId, setSurvivorId] = useState("");
+  const [loadError,setLoadError]=useState("");
 
   const [state, action, pending] = useActionState(mergeContacts, undefined);
 
   useEffect(() => {
-    listContactMergeCandidates().then(setCandidates);
+    let active=true;
+    listContactMergeCandidates().then(rows=>{if(active)setCandidates(rows);}).catch(()=>{if(active)setLoadError("Could not load the current contacts. Close and reopen the merge dialog to retry.");});
+    return ()=>{active=false;};
   }, []);
 
   useEffect(() => {
@@ -50,14 +54,20 @@ export function MergeContactsDialog({ onClose, onDone }: { onClose: () => void; 
   }
 
   const survivor = byId.get(survivorId);
+  const revisions=contactMergeRevisions(selected,candidates??[]);
   const movingDocs = chosen.filter((c) => c.id !== survivorId).reduce((sum, c) => sum + c.documents, 0);
   const movingCheques = chosen.filter((c) => c.id !== survivorId).reduce((sum, c) => sum + c.cheques, 0);
 
   return (
     <Dialog title="Merge Contacts" onClose={onClose} size="wide">
       <form
+        data-command-table="contacts"
+        data-command-record={survivorId||undefined}
+        data-command-revision={survivor?._revision}
+        data-command-revisions={revisions?JSON.stringify(revisions):undefined}
         action={action}
         onSubmit={(e) => {
+          if(!revisions){e.preventDefault();setLoadError("Reload the contacts before merging so every selected contact has its current version.");return;}
           if (!confirm(`Merge ${chosen.length} contacts into one? The other ${chosen.length - 1} are deleted and their history moves to the survivor.`)) {
             e.preventDefault();
           }
@@ -77,7 +87,7 @@ export function MergeContactsDialog({ onClose, onDone }: { onClose: () => void; 
         />
 
         <div className="scroll-thin max-h-72 overflow-auto rounded border border-sand">
-          {candidates === null ? (
+          {loadError ? <p role="alert" className="p-3 text-sm text-error">{loadError}</p> : candidates === null ? (
             <p className="p-3 text-sm text-steel">Loading contacts…</p>
           ) : visible.length === 0 ? (
             <p className="p-3 text-sm text-steel">No contacts match.</p>
@@ -162,7 +172,7 @@ export function MergeContactsDialog({ onClose, onDone }: { onClose: () => void; 
         {state?.error && <p className={errorTextClass}>{state.error}</p>}
 
         <button type="submit" disabled={pending || chosen.length < 2 || !survivorId} className={submitClass}>
-          {pending ? "Merging…" : `Merge ${chosen.length || ""} Contacts`.trim()}
+          {pending ? "Storing…" : `Merge ${chosen.length || ""} Contacts`.trim()}
         </button>
       </form>
     </Dialog>
