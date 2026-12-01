@@ -14,6 +14,9 @@ import {DataTable} from './components/ui/DataTable';
 import {ColumnSizing} from './components/layout/ColumnSizing';
 import {ChannelProvider} from './components/layout/ChannelProvider';
 import {SaleFormPage} from './components/modules/SaleForm';
+import {ChannelManager} from './components/modules/ChannelManager';
+import {LedgerManager} from './components/modules/LedgerManager';
+import {ContactBatchAddDialog} from './components/modules/ContactForm';
 import {RoleCreateForm} from './components/modules/RoleForm';
 import {InvoiceManager} from './components/modules/InvoiceManager';
 import {ExportShareProvider} from './components/ui/ExportShareSheet';
@@ -33,6 +36,11 @@ import {downloadNodeAsPng,downloadNodeAsPdf} from './lib/node-download';
 const root=createRoot(document.getElementById('root'));
 const channels=[{id:'counter',name:'Counter Sales',isActive:true},{id:'new-channel',name:'Editable fixture channel',isActive:true}];
 window.showSale=()=>root.render(<ChannelProvider channels={channels} selected='new-channel'><ColumnSizing/><SaleFormPage companyOptions={[{id:'company',name:'Royal Hardware'}]} customerOptions={[{id:'counter-contact',name:'Counter',companyId:'company'}]} itemOptions={[]} unitOptions={[]} bankAccountOptions={[{id:'bank',name:'Fixture bank'}]} cashAccountOptions={[{id:'cash',name:'Cash on Hand',companyId:'company'}]} chequeOptions={[{id:'cheque',name:'Fixture cheque'}]} taxOptions={[]} conversionOptions={[]} taxSettings={{}}/></ChannelProvider>);
+const paidChannels=[{id:'counter',name:'Counter Sales',isActive:true,defaultPaidMode:'no'},{id:'new-channel',name:'Fixture wholesale',isActive:true,defaultPaidMode:'mixed'}];
+window.showMixedSale=()=>root.render(<ChannelProvider key='mixed' channels={paidChannels} selected='new-channel'><SaleFormPage companyOptions={[{id:'company',name:'Royal Hardware'}]} customerOptions={[{id:'counter-contact',name:'Counter',companyId:''},{id:'customer',name:'Fixture customer',companyId:''}]} itemOptions={[]} unitOptions={[]} bankAccountOptions={[{id:'10000000-0000-0000-0000-000000000002',name:'Fixture bank'}]} cashAccountOptions={[{id:'10000000-0000-0000-0000-000000000001',name:'Cash on Hand',companyId:'company'}]} chequeOptions={[]} taxOptions={[]} conversionOptions={[]} taxSettings={{}}/></ChannelProvider>);
+window.showChannelSettings=()=>root.render(<ChannelProvider key='settings' channels={paidChannels} selected='new-channel'><ChannelManager/></ChannelProvider>);
+window.showGlobalContacts=()=>root.render(<ContactBatchAddDialog companyOptions={[{id:'company',name:'Company'}]} onDone={()=>{}} onClose={()=>{}}/>);
+window.showChannelBalances=()=>root.render(<ExportShareProvider><LedgerManager balances={[{contactId:'customer',companyId:'company',displayName:'Fixture customer',company:'Royal Hardware',credit:175,debit:500,balance:325,channelPayable:30,channelReceivable:325,channels:[{channelId:'counter',name:'Fixture A',balance:325},{channelId:'new-channel',name:'Fixture B',balance:-30}],recentPayments:[],recentInvoices:[],recentPurchases:[]}]} companyOptions={[{id:'company',name:'Royal Hardware'}]} contactOptions={[]} letterhead={{name:'Royal Hardware'}}/></ExportShareProvider>);
 window.showRole=()=>root.render(<RoleCreateForm catalog={{modules:[{module:'sales',actions:['view','create','edit','delete','export']}],actions:['view','create','edit','delete','export']}} onDone={()=>{}}/>);
 const wrap=child=><ChannelProvider channels={channels} selected='new-channel'><ExportShareProvider>{child}</ExportShareProvider></ChannelProvider>;
 window.showInvoices=()=>root.render(wrap(<InvoiceManager rows={[{id:'sale',number:'SI-100',customer:'Fixture contact',date:'01-01-2024',status:'Unpaid',total:'100.00',paid:'0.00',balance:'100.00'}]} count={1} outstanding={100} filtered={false}/>));
@@ -99,6 +107,24 @@ try{
  assert.ok(await page.locator('.sale-items-grid tbody tr').first().evaluate(row=>row.getBoundingClientRect().width<=row.closest('table').parentElement.clientWidth+1),'mobile sale cards stay within their container');
  await page.setViewportSize({width:1440,height:1000});
  await page.screenshot({path:join(out,'sale.png'),fullPage:true});
+ await page.evaluate(()=>window.showMixedSale());await page.locator('select[name=isPaid]').selectOption('mixed');
+ await page.getByLabel('Mixed amount paid 1',{exact:true}).fill('50');await page.getByRole('button',{name:'Add payment account',exact:true}).click();
+ await page.getByLabel('Mixed payment account 2',{exact:true}).selectOption('account:10000000-0000-0000-0000-000000000002');await page.getByLabel('Mixed amount paid 2',{exact:true}).fill('100');
+ assert.equal(await page.locator('input[name=paidAmount]').inputValue(),'150.00');assert.equal(JSON.parse(await page.locator('input[name=paymentsJson]').inputValue()).length,2);
+ await page.locator('select[name=saleType]').selectOption('counter');assert.equal(await page.locator('select[name=isPaid]').inputValue(),'no');
+ await page.locator('select[name=saleType]').selectOption('new-channel');assert.equal(await page.locator('select[name=isPaid]').inputValue(),'mixed');assert.equal(await page.locator('input[name=paidAmount]').inputValue(),'150.00');
+ await page.getByPlaceholder('Pick a customer or type a new one').fill('Fixture customer');await page.getByPlaceholder('Pick a customer or type a new one').press('Tab');
+ await page.setViewportSize({width:390,height:900});assert.ok(await page.getByRole('button',{name:'Add payment account',exact:true}).isVisible());await page.screenshot({path:join(out,'mixed-sale-mobile.png'),fullPage:true});
+ await page.setViewportSize({width:1440,height:1000});await page.screenshot({path:join(out,'mixed-sale.png'),fullPage:true});
+ await page.getByRole('button',{name:'Record Payment',exact:true}).click();await page.waitForFunction(()=>window.actionLog?.some(row=>row.name==='createSale'));
+ const mixedPayload=await page.evaluate(()=>window.actionLog.findLast(row=>row.name==='createSale').args[1]);assert.equal(mixedPayload.saleType,'new-channel');assert.equal(mixedPayload.isPaid,'mixed');assert.equal(mixedPayload.paidAmount,'150.00');assert.equal(JSON.parse(mixedPayload.paymentsJson).length,2);
+ await page.evaluate(()=>window.showChannelSettings());await page.getByLabel('Default paid option for Fixture wholesale').selectOption('partial');await page.getByLabel('Default paid option for Fixture wholesale').locator('xpath=ancestor::form').getByRole('button',{name:'Save',exact:true}).click();
+ await page.waitForFunction(()=>window.actionLog.some(row=>row.name==='saveChannel'&&row.args[2]==='partial'));
+ await page.evaluate(()=>window.showGlobalContacts());await page.getByRole('dialog',{name:'Add Contacts'}).waitFor();assert.equal(await page.getByRole('columnheader',{name:'Scope',exact:true}).count(),0);
+ await page.evaluate(()=>window.showChannelBalances());await page.getByRole('columnheader',{name:'Channel',exact:true}).waitFor();assert.equal(await page.getByText('Fixture customer',{exact:true}).count(),1);assert.ok(await page.getByText('Fixture A',{exact:true}).isVisible());assert.ok(await page.getByText('Fixture B',{exact:true}).isVisible());await page.screenshot({path:join(out,'ledger-channel-balances.png'),fullPage:true});
+ assert.deepEqual(errors,[]);
+ console.log(JSON.stringify({mixed_payments: 'passed', payment_only_channel: 'passed', channel_defaults: 'passed', global_contacts: 'passed', ledger_channel_balances: 'passed'}));
+ if(!process.argv.includes('--payments-only')){
  await page.evaluate(()=>window.showRole());await page.getByRole('combobox',{name:'sales access'}).selectOption('work');
  const keys=JSON.parse(await page.locator('input[name=permissionKeys]').inputValue());
  assert.ok(keys.includes('sales.view')&&keys.includes('sales.create')&&!keys.includes('sales.delete'));
@@ -240,4 +266,5 @@ try{
  await downloads.at(-1).saveAs(join(out,'ledger.pdf'));
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({sale_flow:'passed',channel_selection:'passed',role_levels:'passed',global_widths:'passed',responsive_ratios:'passed',fixed_gutters:'passed',narrow_scrolling:'passed',empty_table_transition:'passed',sort_priorities:'passed',return_modes:'passed',stock_conversion:'passed',historical_profit:'passed',channel_ledgers:'passed',ledger_rows:225,A4_pages:ledger.pages,png_pages:png.pages,pdf:'passed',artifacts:out}));
+ }
 }catch(error){console.error(JSON.stringify({browserErrors:errors,state:await page.evaluate(()=>({actions:window.actionLog,invalid:Array.from(document.querySelectorAll(':invalid')).map(node=>({tag:node.tagName,name:node.name,message:node.validationMessage})),alerts:Array.from(document.querySelectorAll('[role=alert]')).map(node=>node.textContent)}))}));await page.screenshot({path:join(out,'failure.png'),fullPage:true});throw error;}finally{await browser.close();server.close()}

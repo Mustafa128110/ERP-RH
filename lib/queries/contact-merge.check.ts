@@ -36,8 +36,8 @@ async function main(){
   await tx.insert(whatsappMessages).values({companyId:company.id,contactId:loser,recipientName:"Historical recipient",phone:"03000000000",template:"qa",body:"Historical message",status:"handoff"});
   await tx.insert(chequeRegister).values({companyId:company.id,contactId:extra,chequeNumber:token,chequeDate:"2026-01-01",amount:"10",chequeType:"BEARER"});
   const before=await tx.select({id:ledgerEntries.id,documentId:ledgerEntries.documentId,debit:ledgerEntries.debit,credit:ledgerEntries.credit}).from(ledgerEntries).where(inArray(ledgerEntries.documentId,[doc1,doc2,doc3])).orderBy(ledgerEntries.id);
-  await assert.rejects(()=>tx.transaction(nested=>mergeContactReferences(nested,survivor,[loser,extra],"Wrong scope",null)),/same scope/);
-  await mergeContactReferences(tx,survivor,[loser,extra],"QA merged",company.id);
+  await assert.rejects(()=>tx.transaction(nested=>mergeContactReferences(nested,survivor,[loser,randomUUID()],"Missing contact")),/changed/);
+  await mergeContactReferences(tx,survivor,[loser,extra],"QA merged");
   assert.deepEqual(await recordReferences(tx,"contacts",[loser,extra]),[],"every foreign-key reference, including SET NULL links, must move");
   assert.deepEqual(await tx.select({id:ledgerEntries.id,documentId:ledgerEntries.documentId,debit:ledgerEntries.debit,credit:ledgerEntries.credit}).from(ledgerEntries).where(inArray(ledgerEntries.documentId,[doc1,doc2,doc3])).orderBy(ledgerEntries.id),before,"financial entries are retained verbatim");
   const moved=await tx.select().from(documents).where(inArray(documents.id,[doc1,doc2,doc3]));

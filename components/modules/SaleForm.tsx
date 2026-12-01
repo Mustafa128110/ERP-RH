@@ -35,7 +35,7 @@ type ItemOption = ScopedOption & { rate: string | null; salesRate: string | null
 type TaxOption = { id: string; name: string; rate: string };
 // Rates support precision beyond 2 decimal places when saving and editing.
 const rate1 = (v: string | null | undefined) => (v != null && v !== "" && Number.isFinite(Number(v)) ? String(Number(v)) : "");
-type PaidMode = "yes" | "partial" | "no";
+import {defaultChannelPaidMode,type PaidMode,type SalePaymentPart} from "@/lib/sale-payments";
 type Line = {
   itemId: string;
   // Text shown in the item combobox — the picked product's name, or a new one
@@ -97,6 +97,8 @@ export type SaleDefaults = {
   shippingTotal: string;
   isPaid: boolean;
   paidAmount: string;
+  salePaidMode?: string|null;
+  paymentParts?: SalePaymentPart[];
   bankAccountId: string | null;
   cashAccountId: string | null;
   chequeId: string | null;
@@ -189,8 +191,7 @@ export function SaleFormPage({
   // first render, on switching company, and on the reset after a save — so all
   // three agree instead of "yes" being written in three places.
   function defaultPaidMode(currentSaleType?: SaleType): PaidMode {
-    if ((currentSaleType ?? saleType) === "balochistan") return "no";
-    return "yes";
+    return defaultChannelPaidMode(channels,currentSaleType??saleType);
   }
 
   // An edit gets the saved lines plus one blank row at the bottom, the same way
@@ -239,13 +240,9 @@ export function SaleFormPage({
   // A sale is paid in full, part paid, or not at all. Part paid carries how much
   // came in; the rest of the grand total stays owed.
   const [isPaid, setIsPaid] = useState<PaidMode>(() =>
-    defaults
-      ? (defaults.isPaid ? "yes" : Number(defaults.paidAmount) > 0 ? "partial" : "no")
-      : initialSaleType === "balochistan"
-        ? "no"
-        : defaultPaidMode(initialSaleType),
-  );
-  const [paidAmount, setPaidAmount] = useState(() => (defaults && !defaults.isPaid ? (defaults.paidAmount ?? "") : ""));
+    defaults ? (defaults.salePaidMode as PaidMode ?? (defaults.isPaid ? "yes" : Number(defaults.paidAmount)>0 ? "partial" : "no")) : defaultPaidMode(initialSaleType));
+  const [paidAmount,setPaidAmount]=useState(()=>defaults?.paidAmount??"");
+  const [paymentParts,setPaymentParts]=useState<SalePaymentPart[]>(()=>defaults?.paymentParts?.length?defaults.paymentParts:[{type:"cash",accountId:cashAccountOptions.find(inCompany(companyId))?.id??"",amount:""}]);
   const [settlementType, setSettlementType] = useState<SettlementType>(defaults?.settlementType === "account" ? "account" : "cash");
   const [documentDate, setDocumentDate] = useState(() => defaults?.documentDate ?? todayISO());
   const [settlementAccounts, setSettlementAccounts] = useState<Record<string, string>>({});
@@ -263,7 +260,7 @@ export function SaleFormPage({
   //
   // An edit retains the version it was opened from, never rebasing old input
   // onto another person's later changes.
-  const draftState = { _revision: defaults?._revision, lines, companyId, contactId, customerText, discountTotal, taxId, shippingTotal, isPaid, paidAmount, settlementType, documentDate, saleType, settlementAccounts };
+  const draftState = { _revision: defaults?._revision, lines, companyId, contactId, customerText, discountTotal, taxId, shippingTotal, isPaid, paidAmount, settlementType, documentDate, saleType, settlementAccounts, paymentParts };
   type SaleDraft = typeof draftState;
 
   const { offerDraft, canRestore, download, restore: restoreDraft, discard: discardDraft } = useDraft<SaleDraft>(saleDraftKey, {
@@ -273,7 +270,7 @@ export function SaleFormPage({
     canRestore: (d) => Array.isArray(d.lines) && (!isEdit || d._revision === defaults?._revision),
     // A draft of a form nobody typed into is noise; only an unfinished sale is
     // worth offering back.
-    hasContent: (d) => isEdit || d.lines?.some((l) => l.itemText?.trim() || l.quantity?.trim()) || !!d.paidAmount || Number(d.discountTotal) !== 0 || Number(d.shippingTotal) !== 0 || !!d.documentDate && d.documentDate !== todayISO() || !!d.saleType && d.saleType !== DEFAULT_SALE_TYPE || Object.keys(d.settlementAccounts ?? {}).length > 0 || !!d.customerText && d.customerText !== DEFAULT_CUSTOMER,
+    hasContent: (d) => isEdit || d.lines?.some((l) => l.itemText?.trim() || l.quantity?.trim()) || !!d.paidAmount || d.paymentParts?.some(row=>!!row.amount.trim()) || Number(d.discountTotal) !== 0 || Number(d.shippingTotal) !== 0 || !!d.documentDate && d.documentDate !== todayISO() || !!d.saleType && d.saleType !== DEFAULT_SALE_TYPE || Object.keys(d.settlementAccounts ?? {}).length > 0 || !!d.customerText && d.customerText !== DEFAULT_CUSTOMER,
     // Restoring is a click, not something that happens on its own. Silently
     // repopulating a form is worse than losing it: the shop would post a sale
     // it believed it had typed fresh.
@@ -287,6 +284,7 @@ export function SaleFormPage({
       setShippingTotal(d.shippingTotal);
       setIsPaid(d.isPaid);
       setPaidAmount(d.paidAmount);
+      setPaymentParts(d.paymentParts??[{type:"cash",accountId:"",amount:""}]);
       setSettlementType(d.settlementType === "account" ? "account" : "cash");
       setDocumentDate(d.documentDate ?? defaults?.documentDate ?? todayISO());
       setSaleType(d.saleType ?? defaults?.saleType ?? DEFAULT_SALE_TYPE);
@@ -332,6 +330,7 @@ export function SaleFormPage({
     setShippingTotal("");
     setIsPaid(defaultPaidMode(entryChannel(channels, selectedChannel)));
     setPaidAmount("");
+    setPaymentParts([{type:"cash",accountId:cashAccountOptions.find(inCompany(companyId))?.id??"",amount:""}]);
     setSettlementType("cash");
     if (!keepDate) setDocumentDate(todayISO());
     setSaleType(entryChannel(channels, selectedChannel));
@@ -344,7 +343,7 @@ export function SaleFormPage({
   // saved. Confirms only when there's something to lose, so an empty form clears
   // without a prompt.
   function clearForm() {
-    const started = lines.some((l) => l.itemText.trim() || l.quantity.trim() || l.unitPrice.trim()) || !!paidAmount;
+    const started = lines.some((l) => l.itemText.trim() || l.quantity.trim() || l.unitPrice.trim()) || !!paidAmount || paymentParts.some(row=>!!row.amount.trim());
     if (started && !confirm("Clear this sale and start over?")) return;
     resetForm();
   }
@@ -499,9 +498,9 @@ export function SaleFormPage({
   const grandTotal = taxCalculation.grandTotal;
   // Clamped the same way the server clamps it, so the balance on screen is the
   // balance that gets stored.
-  const paidNow = round1(
-    isPaid === "yes" ? grandTotal : isPaid === "partial" ? Math.max(Number(paidAmount) || 0, 0) : 0,
-  );
+  const noItems=lines.every(row=>!row.itemText.trim()&&!row.quantity.trim()&&!row.unitPrice.trim());
+  const paymentOnlyCustomer=noItems&&!isEdit&&customerText.trim().toLowerCase()!=="counter";
+  const paidNow = Math.round((isPaid==="mixed"?paymentParts.reduce((sum,row)=>sum+(Number(row.amount)||0),0):isPaid==="yes"&&!paymentOnlyCustomer?grandTotal:(isPaid==="partial"||isPaid==="yes"&&paymentOnlyCustomer)?Math.max(Number(paidAmount)||0,0):0)*100)/100;
 
   // What this customer owed before today. Fetched on the customer (never on
   // every keystroke of the grid), and dropped to zero for a walk-in with no
@@ -511,19 +510,19 @@ export function SaleFormPage({
     let cancelled = false;
     // A blank contact resolves to 0 server-side, so there's no early return to
     // write — and no setState in the effect body, which would cascade a render.
-    getCustomerOutstanding(contactId, saleId)
+    getCustomerOutstanding(contactId, saleId, saleType)
       .then((owed) => !cancelled && setPreviousBalance(owed))
       .catch(() => !cancelled && setPreviousBalance(0));
     return () => {
       cancelled = true;
     };
-  }, [contactId, saleId]);
+  }, [contactId, saleId, saleType]);
 
   // Shown only when there is something to show — a customer square with us adds
   // two lines of nothing to every invoice otherwise.
-  const totalDue = round1(grandTotal + previousBalance);
-  const totalBalance = round1(totalDue - paidNow);
-  const isDirectPayment = !isEdit && lines.every((l) => !l.itemText?.trim() && !l.quantity?.trim()) && paidNow > 0;
+  const totalDue = Math.round((grandTotal + previousBalance)*100)/100;
+  const totalBalance = Math.round((totalDue - paidNow)*100)/100;
+  const isDirectPayment = paymentOnlyCustomer && paidNow > 0;
   const totalsBlock = (
     <>
       <span>Subtotal: {money(subtotal)}</span>
@@ -607,7 +606,7 @@ export function SaleFormPage({
               <span className={labelTextClass}>Document Date</span>
               <DateField name="documentDate" required value={documentDate} onChange={setDocumentDate} className={fieldClass} />
             </label>
-            <ChannelField value={saleType} onChange={setSaleType} className="w-full sm:w-52" />
+            <ChannelField value={saleType} onChange={value=>{setSaleType(value);if(!isEdit)setIsPaid(defaultPaidMode(value));}} className="w-full sm:w-52" />
             {/* The numbers being watched while lines are typed, and the totals
                 block is below the fold on a long sale — so they're repeated here
                 at the end of the header row, styled exactly as they are down
@@ -795,9 +794,10 @@ export function SaleFormPage({
               <option value="no">No</option>
               <option value="partial">Partial</option>
               <option value="yes">Yes</option>
+              <option value="mixed">Mixed</option>
             </select>
           </label>
-          {isPaid !== "no" && <label className={`${labelClass} w-full sm:w-80`}>
+          {isPaid !== "no" && isPaid !== "mixed" && <label className={`${labelClass} w-full sm:w-80`}>
             <span className={labelTextClass}>Payment account</span>
             <select required value={`${settlementType}:${settlementAccounts[`${settlementType}:${companyId}`] ?? settlementDefault ?? ""}`} onChange={(event) => { const [type, id] = event.target.value.split(":"); setSettlementType(type as SettlementType); setSettlementAccounts((previous) => ({ ...previous, [`${type}:${companyId}`]: id })); }} className={fieldClass}>
               <option value={`${settlementType}:`} disabled>Select a payment account</option>
@@ -807,20 +807,35 @@ export function SaleFormPage({
             <input type="hidden" name="settlementType" value={settlementType} />
             <input type="hidden" name={settlementFieldName} value={settlementAccounts[`${settlementType}:${companyId}`] ?? settlementDefault ?? ""} />
           </label>}
-          {isPaid === "partial" && (
+          {(isPaid === "partial" || isPaid === "yes" && paymentOnlyCustomer) && (
             <label className={`${labelClass} w-full sm:w-40`}>
               <span className={labelTextClass}>Amount Paid</span>
               <input
                 type="number"
                 min="0"
                 placeholder="Paid"
-                step="0.1"
+                step="0.01"
                 value={paidAmount}
                 onChange={(e) => setPaidAmount(e.target.value)}
                 className={`${fieldClass}`}
               />
             </label>
           )}
+          {isPaid==="mixed"&&<div className="flex min-w-0 flex-1 flex-col gap-2">
+            {paymentParts.map((part,index)=><div key={index} className="flex flex-wrap items-end gap-2">
+              <label className={`${labelClass} min-w-48 flex-1`}><span className={labelTextClass}>Payment account {index+1}</span>
+                <select required aria-label={`Mixed payment account ${index+1}`} className={fieldClass} value={`${part.type}:${part.accountId}`} onChange={event=>{const [type,accountId]=event.target.value.split(":");setPaymentParts(rows=>rows.map((row,i)=>i===index?{...row,type:type as "cash"|"account",accountId}:row));}}>
+                  <option value={`${part.type}:`} disabled>Choose payment account</option>
+                  <optgroup label="Cash accounts">{visibleCashAccounts.map(account=><option key={account.id} value={`cash:${account.id}`}>{account.name}</option>)}</optgroup>
+                  <optgroup label="Bank accounts">{bankAccountOptions.map(account=><option key={account.id} value={`account:${account.id}`}>{account.name}</option>)}</optgroup>
+                </select>
+              </label>
+              <label className={`${labelClass} w-36`}><span className={labelTextClass}>Amount Paid</span><input required aria-label={`Mixed amount paid ${index+1}`} type="number" min="0.01" step="0.01" value={part.amount} className={fieldClass} onChange={event=>setPaymentParts(rows=>rows.map((row,i)=>i===index?{...row,amount:event.target.value}:row))}/></label>
+              {index===paymentParts.length-1&&<button type="button" aria-label="Add payment account" disabled={paymentParts.length>=50} className="flex h-11 w-11 items-center justify-center rounded border border-sand text-xl text-navy-800" onClick={()=>setPaymentParts(rows=>[...rows,{type:"cash",accountId:"",amount:""}])}>+</button>}
+              {paymentParts.length>1&&<button type="button" aria-label={`Remove payment account ${index+1}`} className="h-11 px-2 text-error" onClick={()=>setPaymentParts(rows=>rows.filter((_,i)=>i!==index))}>×</button>}
+            </div>)}
+            <input type="hidden" name="paymentsJson" value={JSON.stringify(paymentParts)}/>
+          </div>}
           {isPaid !== "no" && (
             <div className="flex flex-col justify-center gap-0.5 self-stretch pt-5 text-sm">
               <span className="text-steel">Paid: {money(paidNow)}</span>

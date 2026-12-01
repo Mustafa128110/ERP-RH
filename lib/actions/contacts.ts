@@ -183,7 +183,7 @@ function readContactForm(formData: FormData) {
   const str = (key: string) => String(formData.get(key) ?? "").trim() || null;
   return {
     displayName: toTitleCase(String(formData.get("displayName") ?? "")),
-    companyId: str("companyId"),
+    companyId: null,
     companyName: str("companyName"),
     phone: str("phone"),
     email: str("email"),
@@ -221,18 +221,14 @@ export async function createContactsBatch(
       if (valid.length === 0) return { error: "Add at least one contact with a name." };
 
       requireContactPermission(session, "create");
-      // Every company the batch files under must be one the user belongs to and
-      // can create contacts in — a row carrying a forged or stale companyId is
-      // refused rather than silently filed there.
-      for (const companyId of new Set(valid.map((r) => r.companyId).filter((c): c is string => !!c))) {
-        requireContactPermission(session, "create", companyId);
-      }
+
 
       const created = await db
         .insert(contacts)
         .values(
           valid.map((r) => ({
             ...r,
+            companyId: null,
             displayName: toTitleCase(r.displayName),
           })),
         )
@@ -297,11 +293,7 @@ export async function updateContactsBatch(rows: ContactEditRow[]): Promise<{ err
     async () => {
       const session = await getLiveSession();
       requireContactPermission(session, "edit");
-      // Every company the batch moves rows into must be one the user can act
-      // on; the UPDATE below is also scoped, so an out-of-scope row never matches.
-      for (const companyId of new Set(rows.map((r) => r.companyId).filter((c): c is string => !!c))) {
-        requireContactPermission(session, "edit", companyId);
-      }
+      // Scope is removed from contact data, including older submitted batches.
 
       const blank = rows.findIndex((r) => !r.displayName.trim());
       if (blank !== -1) return { error: `Row ${blank + 1}: a contact needs a name.` };
@@ -319,7 +311,7 @@ export async function updateContactsBatch(rows: ContactEditRow[]): Promise<{ err
           (r) => sql`(
             ${r.id}::uuid,
             ${toTitleCase(r.displayName)}::varchar,
-            ${str(r.companyId)}::uuid,
+            ${null}::uuid,
             ${str(r.companyName)}::varchar,
             ${str(r.phone)}::varchar,
             ${str(r.email)}::varchar,
@@ -368,8 +360,7 @@ export async function updateContact(contactId: string, _prevState: ActionResult 
     const session = await getLiveSession();
     const data = readContactForm(formData);
     requireContactPermission(session, "edit");
-    // A non-global company in the submission must be one the user can act on.
-    if (data.companyId) requireContactPermission(session, "edit", data.companyId);
+    // Older submissions cannot turn a shared contact back into a scoped one.
     if (!data.displayName) return { error: "Name is required." };
 
     // Scoped so a guessed id can't reach a contact outside the user's companies.
@@ -454,16 +445,11 @@ export async function mergeContacts(
       .from(contacts)
       .where(and(inArray(contacts.id, contactIds), await companyInScope(contacts.companyId)));
     if (rows.length !== contactIds.length) return { error: "One of these contacts no longer exists, or isn't in your scope." };
-    if (new Set(rows.map((r) => r.companyId)).size > 1) return { error: "These contacts belong to different scopes — merge within one company or global." };
-    const companyId = rows[0]?.companyId;
-    if (companyId) {
-      requireContactPermission(session, "edit", companyId);
-      requireContactPermission(session, "delete", companyId);
-    }
+    const companyId = undefined;
 
     const loserIds = contactIds.filter((id) => id !== survivorId);
 
-    await db.transaction(tx => mergeContactReferences(tx, survivorId, loserIds, displayName, rows[0].companyId));
+    await db.transaction(tx => mergeContactReferences(tx, survivorId, loserIds, displayName));
 
     // Every contact reference now resolves to the surviving identity, including
     // the cached cheque picker and channel-ledger list.

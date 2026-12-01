@@ -3,7 +3,7 @@
 import { createContext, useContext } from "react";
 import { entryChannel } from "@/lib/sale-constants";
 
-export type Channel = { id: string; name: string; isActive: boolean };
+export type Channel = { id: string; name: string; isActive: boolean; defaultPaidMode?: string };
 const Context = createContext<{ channels: Channel[]; selected: string }>({ channels: [], selected: "all" });
 export const useChannels = () => useContext(Context);
 export function ChannelProvider({ channels, selected, children }: { channels: Channel[]; selected: string; children: React.ReactNode }) {

@@ -25,6 +25,7 @@ import { recomputeParty, releaseInvoiceAllocations } from "@/lib/actions/payment
 import { changeSummary } from "@/lib/audit-constants";
 import { cachedPageRead } from "@/lib/read-cache";
 import { ledgerSummaryRows, recentLedgerDocuments } from "@/lib/queries/ledger-summary";
+import {ledgerChannelSummary,type LedgerChannelBalance} from "@/lib/queries/ledger-channels-summary";
 import {
   codeToLedgerType,
   closingBalance,
@@ -79,6 +80,9 @@ export interface ContactDocument {
 }
 
 export interface ContactLedgerBalance {
+  channels?: LedgerChannelBalance[];
+  channelPayable?:number;
+  channelReceivable?:number;
   _revision?: string;
   contactId: string;
   displayName: string;
@@ -124,11 +128,12 @@ async function loadLedgerBalances(
 
   // Neither query depends on the other's rows, so they share one round trip.
   const docScope = await companyInPermissionScope(documents.companyId, session, permissionModule);
-  const [rows, paymentRows, invoiceHeaders, purchaseHeaders] = await Promise.all([
+  const [rows, paymentRows, invoiceHeaders, purchaseHeaders, channelRows] = await Promise.all([
     ledgerSummaryRows(await companyInPermissionScope(ledgerEntries.companyId, session, permissionModule)),
     recentLedgerDocuments(docScope, ["PAYMENT_MADE", "PAYMENT_RECEIVED"], true),
     recentLedgerDocuments(docScope, ["SALES_INVOICE"]),
     recentLedgerDocuments(docScope, ["PURCHASE_INVOICE"]),
+    ledgerChannelSummary(await companyInPermissionScope(ledgerEntries.companyId,session,permissionModule),await companyInPermissionScope(contactLedgers.companyId,session,permissionModule)),
   ]);
 
   // Split payments into made/received, 6 per direction per contact.
@@ -227,6 +232,12 @@ async function loadLedgerBalances(
     if (entry) entry.recentPurchases = docs.map((d) => ({ id: d.id, number: d.number, status: d.status, grandTotal: String(d.grandTotal), paidAmount: String(d.paidAmount), isPaid: d.isPaid, items: itemsByDoc.get(d.id) ?? [] }));
   }
 
+  for(const row of channelRows){
+    const key=`${row.companyId}:${row.contactId}`;
+    const entry=byContact.get(key)??{contactId:row.contactId,_revision:row._revision,displayName:row.displayName,companyId:row.companyId,company:row.company,credit:0,debit:0,balance:0,recentPayments:[],recentInvoices:[],recentPurchases:[]};
+    entry.channels=row.channels;entry.channelPayable=row.payable;entry.channelReceivable=row.receivable;
+    byContact.set(key,entry);
+  }
   // Copy only after the recent documents are attached. Copying earlier left
   // the returned hover arrays empty even when the database held invoices.
   return Array.from(byContact.values())

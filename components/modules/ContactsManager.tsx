@@ -40,7 +40,6 @@ const columns: ColumnDef[] = [
       />
     ),
   },
-  { key: "company", label: "Scope", badge: true },
   { key: "companyName", label: "Company Name" },
   { key: "phone", label: "Phone" },
   { key: "email", label: "Email" },

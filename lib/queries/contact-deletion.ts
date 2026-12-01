@@ -40,7 +40,7 @@ export async function deleteSettledContacts(tx:Tx,ids:string[],scope:SQL|undefin
  // Serialise Counter discovery/creation, including two simultaneous first
  // deletions, without requiring one query per selected contact.
  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('erp:contact-deletion-counter'))`);
- let [counter]=await tx.select({id:contacts.id,companyId:contacts.companyId}).from(contacts).where(sql`lower(btrim(${contacts.displayName}))='counter' AND (${contacts.companyId} IS NULL OR ${contacts.companyId}=(SELECT id FROM companies LIMIT 1))`).orderBy(sql`${contacts.companyId} IS NULL DESC`,contacts.id).limit(1).for("update");
+ let [counter]=await tx.select({id:contacts.id,companyId:contacts.companyId}).from(contacts).where(sql`lower(btrim(${contacts.displayName}))='counter'`).orderBy(sql`${contacts.companyId} IS NULL DESC`,contacts.id).limit(1).for("update");
  if(!counter)[counter]=await tx.insert(contacts).values({displayName:"Counter",companyId:null,isActive:true}).returning({id:contacts.id,companyId:contacts.companyId});
  const previousCounterLedgers=await tx.select({companyId:contactLedgers.companyId,channelId:contactLedgers.channelId}).from(contactLedgers).where(eq(contactLedgers.contactId,counter.id));
  const oldIds=members(ids);

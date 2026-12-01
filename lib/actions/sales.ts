@@ -30,7 +30,7 @@ import { requirePermission } from "@/lib/auth/permissions";
 import { companyInPermissionScope, companyInScope, getScopeCompanyIds } from "@/lib/auth/scope";
 import { CACHE, getAvailableCheques, getSaleFormOptions, invalidateLookups, invalidateReads, READ_DOMAIN } from "@/lib/queries/lookups";
 import { ensureDocumentType, nextDocumentNumber } from "@/lib/actions/document-numbering";
-import { adjustSettlementBalance, SettlementScopeError, type SettlementType } from "@/lib/actions/settlement";
+import { SettlementScopeError, type SettlementType } from "@/lib/actions/settlement";
 import { financialDocumentError, itemBearingLines } from "@/lib/financial-input";
 import { resolveContactId, resolveItemIds, resolveUnitIds } from "@/lib/actions/resolve-refs";
 import { recomputeParty, releaseInvoiceAllocations } from "@/lib/actions/payment-allocation";
@@ -45,7 +45,10 @@ import { ChequeUnavailableError, linkCheque } from "@/lib/actions/cheque-link";
 import { cachedPageRead, stableReadKey } from "@/lib/read-cache";
 import { resolveBaseQuantities, MissingUnitConversionError } from "@/lib/queries/unit-conversion";
 import { resolveDocumentTax, TaxConfigurationError } from "@/lib/queries/document-tax";
-import { createPayment } from "@/lib/actions/payments";
+import { createPayment, createPaymentsBatch } from "@/lib/actions/payments";
+
+import {readSalePayment,paymentPartsTotal,salesReceiptRows} from "@/lib/sale-payments";
+import {storeSalePayments,reverseSalePayments} from "@/lib/queries/sale-payments";
 
 // A sale writes the invoice, the stock it took out, the customer's ledger and
 // whatever settled it. `purchases` is deliberately absent — this file names no
@@ -223,7 +226,7 @@ export async function listChequesForSales(currentDocumentId?: string) {
 // owe us). A contact who is also
 // a supplier nets across both — one running account, which is what the Ledger
 // already reports for them — and a net payable clamps to zero, showing no line.
-export async function getCustomerOutstanding(contactId: string, excludeSaleId?: string): Promise<number> {
+export async function getCustomerOutstanding(contactId: string, excludeSaleId?: string, channelId?:string): Promise<number> {
   if (!contactId) return 0;
   const session = await getSession();
   requirePermission(session, "sales", "view");
@@ -237,6 +240,7 @@ export async function getCustomerOutstanding(contactId: string, excludeSaleId?: 
     .where(
       and(
         eq(documents.contactId, contactId),
+        channelId?eq(documents.saleType,channelId):undefined,
         // Editing an invoice must not count that invoice as part of what was
         // owed beforehand.
         excludeSaleId ? ne(documents.id, excludeSaleId) : undefined,
@@ -244,7 +248,7 @@ export async function getCustomerOutstanding(contactId: string, excludeSaleId?: 
       ),
     );
 
-  return round1(Number(row?.owed ?? 0));
+  return Math.round(Number(row?.owed ?? 0)*100)/100;
 }
 
 export async function getSaleEditorOptions(documentId: string) {
@@ -277,7 +281,9 @@ export async function getSale(documentId: string) {
     taxId: doc.taxId,
     shippingTotal: doc.shippingTotal,
     isPaid: doc.isPaid,
-    paidAmount: doc.paidAmount,
+    paidAmount: doc.salePaymentParts.length?paymentPartsTotal(doc.salePaymentParts).toFixed(2):Math.max(0,Number(doc.paidAmount)-Number(doc.allocatedToDocument)).toFixed(2),
+    salePaidMode: doc.salePaidMode,
+    paymentParts: doc.salePaymentParts,
     bankAccountId: doc.bankAccountId,
     cashAccountId: doc.cashAccountId,
     chequeId: doc.linkedChequeId,
@@ -376,7 +382,7 @@ export async function getInvoice(documentId: string) {
           await companyInPermissionScope(ledgerEntries.companyId, session, "sales"),
         ),
       );
-    previousBalance = Math.round(Number(bal?.owed ?? 0) * 10) / 10;
+    previousBalance = Math.round(Number(bal?.owed ?? 0) * 100) / 100;
   }
 
   return { ...doc, previousBalance, lines: lineRows };
@@ -404,34 +410,14 @@ function opt(formData: FormData, key: string) {
   return v === "" ? null : v;
 }
 
-// The form's Paid? field is yes | partial | no. "yes" settles the whole grand
-// total, "partial" settles the amount typed in, "no" settles nothing and the
+// "yes" settles the whole grand total, "partial" settles the amount typed in,
+// "mixed" totals the chosen accounts, "no" settles nothing and the
 // whole total becomes receivable. is_paid stays as the derived shorthand — true
 // only when nothing is left owing — so nothing that reads it has to change.
-function readPayment(formData: FormData, grandTotal: number) {
-  const mode = String(formData.get("isPaid") ?? "no");
-  const settles = mode === "yes" || mode === "partial";
-  // Clamped to the document: a slipped digit (35000 on a 3500 sale) would
-  // otherwise credit the drawer with money that never arrived, and a negative
-  // would take money out.
-  const entered = Math.max(Number(num(formData, "paidAmount", "0")) || 0, 0);
-  const paidAmount = mode === "yes" ? grandTotal : mode === "partial" ? entered : 0;
-  const settlementType = String(formData.get("settlementType") ?? "") as SettlementType;
-
-  return {
-    mode,
-    settles,
-    paidAmount,
-    isPaid: settles && paidAmount >= grandTotal,
-    settlementType,
-    bankAccountId: settles && settlementType === "account" ? opt(formData, "bankAccountId") : null,
-    cashAccountId: settles && settlementType === "cash" ? opt(formData, "cashAccountId") : null,
-    chequeId: settles && settlementType === "cheque" ? opt(formData, "chequeId") : null,
-  };
-}
+function readPayment(formData: FormData, grandTotal: number) { return readSalePayment(formData,grandTotal); }
 
 function paymentError(p: ReturnType<typeof readPayment>) {
-  if (!p.settles) return null;
+  if (!p.settles || p.mode === "mixed") return null;
   if (p.mode === "partial" && p.paidAmount <= 0) return "Enter how much was paid, or set Paid? to No.";
   if (!p.bankAccountId && !p.cashAccountId && !p.chequeId) return "Select an account, cash account, or cheque.";
   return null;
@@ -555,53 +541,23 @@ export async function createSale(_prevState: (ActionResult & { id?: string; isPa
 
   const validLines = readLines(formData);
   if (validLines.length === 0) {
-    const contactId = opt(formData, "contactId");
-    const contactName = opt(formData, "contactName");
-    const isPaid = String(formData.get("isPaid") ?? "no");
-    const enteredPaid = Math.max(Number(formData.get("paidAmount") ?? 0) || 0, 0);
-
-    if ((contactId || contactName) && isPaid !== "no" && enteredPaid > 0) {
-      const settlementType = (String(formData.get("settlementType") ?? "cash") || "cash") as SettlementType;
-      const bankAccountId = opt(formData, "bankAccountId");
-      const cashAccountId = opt(formData, "cashAccountId");
-      const chequeId = opt(formData, "chequeId");
-
-      if (settlementType === "account" && !bankAccountId) {
-        return { error: "Select a bank account." };
-      }
-      if (settlementType === "cash" && !cashAccountId) {
-        return { error: "Select a cash account." };
-      }
-      if (settlementType === "cheque" && !chequeId) {
-        return { error: "Select a cheque." };
-      }
-
-      const paymentFormData = new FormData();
-      paymentFormData.set("companyId", companyId);
-      if (contactId) paymentFormData.set("contactId", contactId);
-      if (contactName) paymentFormData.set("contactName", contactName);
-      paymentFormData.set("amount", String(enteredPaid));
-      paymentFormData.set("paymentDate", documentDate);
-      paymentFormData.set("paymentType", settlementType);
-      if (bankAccountId) paymentFormData.set("bankAccountId", bankAccountId);
-      if (cashAccountId) paymentFormData.set("cashAccountId", cashAccountId);
-      if (chequeId) paymentFormData.set("chequeId", chequeId);
-      paymentFormData.set("operationId", readOperationId(formData));
-
-      const paymentResult = await createPayment("received", undefined, paymentFormData);
-      if (paymentResult.success) {
-        revalidatePath("/sales");
-        revalidatePath("/sales/invoices");
-        return { success: true, id: paymentResult.id, isPayment: true };
-      }
-      return paymentResult;
+    const contactId=opt(formData,"contactId"),contactName=opt(formData,"contactName");
+    let raw:unknown;try{raw=JSON.parse(String(formData.get("linesJson")??"[]"));}catch{return {error:"Check the item rows before recording a payment."};}
+    if(!Array.isArray(raw)||raw.some(row=>row&&typeof row==="object"&&["itemId","itemName","quantity","unitPrice"].some(key=>String(row[key]??"").trim()!=="")))return {error:"Complete the item rows or clear them before recording a payment."};
+    const [selected]=contactId?await db.select({name:contacts.displayName}).from(contacts).where(eq(contacts.id,contactId)).limit(1):[];
+    if((!contactId&&!contactName)||isCounterContact(selected?.name??contactName))return {error:"Choose a contact other than Counter to record a payment without items."};
+    const payment=readPayment(formData,Number(formData.get("paidAmount")??0));
+    if(!Number.isFinite(payment.paidAmount)||payment.paidAmount<=0)return {error:"Enter how much was paid."};
+    const error=paymentError(payment);if(error)return {error};
+    const saleType=await resolveChannel(formData.get("saleType"));
+    if(payment.mode==="mixed"){
+      const result=await createPaymentsBatch(salesReceiptRows(payment.parts,{companyId,contactId,contactName:selected?.name??contactName,saleType,paymentDate:documentDate}),readOperationId(formData));
+      return {...result,isPayment:true};
     }
-
-    if ((contactId || contactName) && isPaid === "partial" && enteredPaid <= 0) {
-      return { error: "Enter how much was paid, or set Paid? to No." };
-    }
-
-    return { error: "Add at least one item." };
+    const data=new FormData();data.set("companyId",companyId);data.set("saleType",saleType);data.set("paymentDate",documentDate);data.set("amount",String(payment.paidAmount));data.set("paymentType",payment.settlementType);data.set("operationId",readOperationId(formData));
+    if(contactId)data.set("contactId",contactId);if(contactName)data.set("contactName",contactName);
+    if(payment.bankAccountId)data.set("bankAccountId",payment.bankAccountId);if(payment.cashAccountId)data.set("cashAccountId",payment.cashAccountId);if(payment.chequeId)data.set("chequeId",payment.chequeId);
+    return createPayment("received",undefined,data);
   }
 
   const contactId = opt(formData, "contactId");
@@ -681,6 +637,7 @@ export async function createSale(_prevState: (ActionResult & { id?: string; isPa
           grandTotal: String(grandTotal),
           isPaid,
           paidAmount: String(paidAmount),
+          salePaidMode: payment.mode,
           bankAccountId,
           cashAccountId,
           createdBy: session.userId,
@@ -720,7 +677,7 @@ export async function createSale(_prevState: (ActionResult & { id?: string; isPa
         if (chequeId) {
           await linkCheque(tx, chequeId, doc.id, "in", companyId);
         }
-        await adjustSettlementBalance(tx, "in", String(paidAmount), bankAccountId, cashAccountId, chequeId, 1, companyId);
+        await storeSalePayments(tx, doc.id, companyId, payment.parts,chequeId?{id:chequeId,amount:paidAmount.toFixed(2)}:undefined);
       }
 
       // Whatever is left owing goes on the customer's ledger as a debit — the
@@ -925,21 +882,7 @@ export async function updateSale(documentId: string, _prevState: ActionResult | 
       // changed total, a changed part payment, and paid/unpaid flips in one pass.
       // Keyed on the amount rather than the is_paid flag, so a part payment gets
       // its actual amount back rather than nothing.
-      if (tillPaid > 0) {
-        await adjustSettlementBalance(
-          tx,
-          "in",
-          tillPaid.toFixed(2),
-          lockedDoc.bankAccountId,
-          lockedDoc.cashAccountId,
-          existingCheque?.id ?? null,
-          -1,
-          companyId,
-        );
-        if (existingCheque) {
-          await tx.update(chequeRegister).set({ documentId: null }).where(eq(chequeRegister.id, existingCheque.id));
-        }
-      }
+      await reverseSalePayments(tx,documentId,companyId,{amount:tillPaid.toFixed(2),bankAccountId:lockedDoc.bankAccountId,cashAccountId:lockedDoc.cashAccountId,chequeId:existingCheque?.id??null});
 
       const resolvedContactId = await resolveContactId(tx, companyId, contactId, contactName);
       await tx
@@ -960,6 +903,7 @@ export async function updateSale(documentId: string, _prevState: ActionResult | 
           grandTotal: String(grandTotal),
           isPaid,
           paidAmount: String(paidAmount),
+          salePaidMode: payment.mode,
           bankAccountId,
           cashAccountId,
           updatedAt: new Date(),
@@ -970,8 +914,10 @@ export async function updateSale(documentId: string, _prevState: ActionResult | 
         if (chequeId) {
           await linkCheque(tx, chequeId, documentId, "in", companyId);
         }
-        await adjustSettlementBalance(tx, "in", String(paidAmount), bankAccountId, cashAccountId, chequeId, 1, companyId);
+        await storeSalePayments(tx, documentId, companyId, payment.parts,chequeId?{id:chequeId,amount:paidAmount.toFixed(2)}:undefined);
       }
+
+      if (!settles || paidAmount <= 0) await storeSalePayments(tx,documentId,companyId,[]);
 
       // Re-sync the receivable: drop whatever was there and re-add only what is
       // still owed, so paying the rest off on edit clears the ledger row instead of
@@ -1154,18 +1100,7 @@ export async function deleteSale(_prevState: ActionResult | undefined, formData:
       // posted, and refunding it here would credit the same money twice.
       const { released } = await releaseInvoiceAllocations(tx, [documentId]);
       const tillPaid = Math.max(0, Number(lockedDoc.paidAmount) - released);
-      if (tillPaid > 0) {
-        await adjustSettlementBalance(
-          tx,
-          "in",
-          tillPaid.toFixed(2),
-          lockedDoc.bankAccountId,
-          lockedDoc.cashAccountId,
-          existingCheque?.id ?? null,
-          -1,
-          existingDoc.companyId,
-        );
-      }
+      await reverseSalePayments(tx,documentId,existingDoc.companyId,{amount:tillPaid.toFixed(2),bankAccountId:lockedDoc.bankAccountId,cashAccountId:lockedDoc.cashAccountId,chequeId:existingCheque?.id??null});
       // Unlinked whatever the paid amount was: cheque_register.document_id is ON
       // DELETE NO ACTION, so a cheque still pointing here fails the delete. This
       // used to sit inside the branch above, which meant a cheque left attached to

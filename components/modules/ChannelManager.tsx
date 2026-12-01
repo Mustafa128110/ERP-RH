@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useChannels } from "@/components/layout/ChannelProvider";
 import { saveChannel, setChannelActive } from "@/lib/actions/channels";
+import {PAID_MODES,type PaidMode} from "@/lib/sale-payments";
 
 export function ChannelManager() {
   const { channels } = useChannels();
@@ -35,13 +36,14 @@ export function ChannelManager() {
             onSubmit={(event) => {
               event.preventDefault();
               const data = new FormData(event.currentTarget);
-              run(() => saveChannel(channel.id, String(data.get("name"))));
+              run(() => saveChannel(channel.id, String(data.get("name")),String(data.get("defaultPaidMode")) as PaidMode));
             }}
             className="flex flex-wrap items-center gap-2"
           >
             <input name="name" aria-label="Channel name" defaultValue={channel.name} required maxLength={100}
               className="min-w-0 flex-1 rounded border border-sand px-2 py-2 text-sm" />
             <button disabled={pending} className="text-xs text-navy-800">Save</button>
+            <label className="flex flex-col text-xs text-steel">Default Paid?<select name="defaultPaidMode" aria-label={`Default paid option for ${channel.name}`} defaultValue={channel.defaultPaidMode??"yes"} className="rounded border border-sand bg-white px-2 py-2 text-sm text-ink">{PAID_MODES.map(mode=><option key={mode} value={mode}>{mode[0].toUpperCase()+mode.slice(1)}</option>)}</select></label>
             <button type="button" disabled={pending}
               onClick={() => run(() => setChannelActive(channel.id, !channel.isActive))}
               className="text-xs text-error">

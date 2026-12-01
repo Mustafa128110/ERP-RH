@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { PermissionError } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
 import { items, units, contacts, expenseCategories, categories, brands, locations } from "@/lib/db/schema";
@@ -215,124 +215,30 @@ export async function resolveExpenseCategoryIds(
   return rows.map((row) => row.expenseCategoryId ?? byName.get(key(row.companyId, toTitleCase(row.expenseCategoryName))) ?? null);
 }
 
-export async function resolveContactId(tx: Tx, companyId: string, id: string | null, name: string | null): Promise<string | null> {
-  if (id) {
-    // A submitted id is untrusted: a company-scoped contact belongs to its own
-    // company (global ones serve every company). The name path below matches
-    // exactly this predicate, so the id path must too — a forged or stale id
-    // from another company's list is refused rather than attached to this
-    // company's document.
-    const [existing] = await tx
-      .select({ id: contacts.id })
-      .from(contacts)
-      .where(and(eq(contacts.id, id), or(eq(contacts.companyId, companyId), isNull(contacts.companyId))))
-      .limit(1);
-    if (existing) return existing.id;
-    throw new PermissionError("This contact doesn't belong to this company — pick one from this company's list.");
-  }
-  const n = toTitleCase(name);
-  if (!n) return null;
-  // This company's own contact first, then a global one (company_id IS NULL),
-  // which every company can see. Matching only on company_id used to mint a
-  // second, company-scoped copy of a global contact the first time it was named
-  // in another company's sale or purchase — two rows for one supplier, with the
-  // ledger balance split between them.
-  const [existing] = await tx
-    .select({ id: contacts.id, companyId: contacts.companyId })
-    .from(contacts)
-    .where(and(eq(contacts.displayName, n), or(eq(contacts.companyId, companyId), isNull(contacts.companyId))))
-    .orderBy(sql`${contacts.companyId} IS NULL`)
-    .limit(1);
-  if (existing) return existing.id;
-  const [row] = await tx.insert(contacts).values({ companyId, displayName: n }).returning({ id: contacts.id });
-  return row.id;
+export async function resolveContactId(tx: Tx, _companyId: string, id: string | null, name: string | null): Promise<string | null> {
+  if(id){const [found]=await tx.select({id:contacts.id}).from(contacts).where(eq(contacts.id,id)).limit(1);if(!found)throw new PermissionError("Choose an existing contact.");return found.id;}
+  const n=toTitleCase(name);if(!n)return null;
+  const [found]=await tx.select({id:contacts.id}).from(contacts).where(eq(contacts.displayName,n)).orderBy(contacts.id).limit(1);
+  if(found)return found.id;
+  return (await tx.insert(contacts).values({companyId:null,displayName:n}).returning({id:contacts.id}))[0].id;
 }
 
 // The set-based counterpart to resolveContactId, for batches that save as one
 // multi-row INSERT. Calling resolveContactId per row would put a loop of round
 // trips back inside the transaction — this is two statements whatever the row
 // count: one SELECT for the names that already exist, one INSERT for the rest.
-// Same preference as the single-row version: the company's own contact first, a
-// global one after. Returns ids positionally aligned with `rows`.
-export async function resolveContactIds(
-  tx: Tx,
-  rows: { companyId: string; contactId: string | null; contactName: string | null }[],
-): Promise<(string | null)[]> {
-  // Two companies can each have a contact of the same name, so the map key is
-  // the pair, not the name.
-  const key = (companyId: string, name: string) => JSON.stringify([companyId, name]);
-
-  const wanted = new Map<string, { companyId: string; name: string }>();
-  for (const r of rows) {
-    const n = toTitleCase(r.contactName);
-    if (!r.contactId && n) wanted.set(key(r.companyId, n), { companyId: r.companyId, name: n });
+// Contacts are shared across every company and channel. Returns ids
+// positionally aligned with `rows`, matching the single-row resolver.
+export async function resolveContactIds(tx:Tx,rows:{companyId:string;contactId:string|null;contactName:string|null}[]):Promise<(string|null)[]>{
+  const wanted=[...new Set(rows.filter(row=>!row.contactId).map(row=>toTitleCase(row.contactName)).filter((name):name is string=>!!name))];
+  const resolved=new Map<string,string>();
+  if(wanted.length){
+    const found=await tx.select({id:contacts.id,displayName:contacts.displayName}).from(contacts).where(inArray(contacts.displayName,wanted));
+    for(const row of found.sort((a,b)=>a.id.localeCompare(b.id)))if(!resolved.has(row.displayName))resolved.set(row.displayName,row.id);
+    const missing=wanted.filter(name=>!resolved.has(name));
+    if(missing.length){const inserted=await tx.insert(contacts).values(missing.map(displayName=>({displayName,companyId:null}))).returning({id:contacts.id,displayName:contacts.displayName});for(const row of inserted)resolved.set(row.displayName,row.id);}
   }
-
-  const resolved = new Map<string, string>();
-  if (wanted.size > 0) {
-    const pairs = [...wanted.values()];
-    const found = await tx
-      .select({ id: contacts.id, companyId: contacts.companyId, displayName: contacts.displayName })
-      .from(contacts)
-      .where(
-        and(
-          inArray(
-            contacts.displayName,
-            pairs.map((p) => p.name),
-          ),
-          or(
-            inArray(
-              contacts.companyId,
-              pairs.map((p) => p.companyId),
-            ),
-            isNull(contacts.companyId),
-          ),
-        ),
-      );
-
-    for (const [k, p] of wanted) {
-      const hit =
-        found.find((c) => c.displayName === p.name && c.companyId === p.companyId) ??
-        found.find((c) => c.displayName === p.name && c.companyId === null);
-      if (hit) resolved.set(k, hit.id);
-    }
-
-    const missing = [...wanted].filter(([k]) => !resolved.has(k));
-    if (missing.length > 0) {
-      const inserted = await tx
-        .insert(contacts)
-        .values(missing.map(([, p]) => ({ companyId: p.companyId, displayName: p.name })))
-        .returning({ id: contacts.id, companyId: contacts.companyId, displayName: contacts.displayName });
-      for (const row of inserted) resolved.set(key(row.companyId ?? "", row.displayName), row.id);
-    }
-  }
-
-  // A submitted id is untrusted the same way resolveContactId treats one: it
-  // must point at this company's contact or a global one, or the whole batch
-  // refuses. One SELECT for every distinct id, then the company predicate is
-  // checked against each row's own company_id.
-  const idsToCheck = [...new Set(rows.filter((r) => r.contactId).map((r) => `${r.companyId}|${r.contactId}`))].map((k) => {
-    const [companyId, contactId] = k.split("|");
-    return { companyId, contactId: contactId! };
-  });
-  if (idsToCheck.length > 0) {
-    const found = await tx
-      .select({ id: contacts.id, companyId: contacts.companyId })
-      .from(contacts)
-      .where(inArray(contacts.id, idsToCheck.map((i) => i.contactId)));
-    const companyById = new Map(found.map((c) => [c.id, c.companyId]));
-    for (const i of idsToCheck) {
-      const company = companyById.get(i.contactId);
-      // Missing row, or a company-scoped row that belongs elsewhere.
-      if (company !== null && company !== i.companyId) {
-        throw new PermissionError("This contact doesn't belong to this company — pick one from this company's list.");
-      }
-    }
-  }
-
-  return rows.map((r) => {
-    if (r.contactId) return r.contactId;
-    const n = toTitleCase(r.contactName);
-    return n ? (resolved.get(key(r.companyId, n)) ?? null) : null;
-  });
+  const ids=[...new Set(rows.map(row=>row.contactId).filter((id):id is string=>!!id))];
+  if(ids.length){const found=await tx.select({id:contacts.id}).from(contacts).where(inArray(contacts.id,ids));const available=new Set(found.map(row=>row.id));if(ids.some(id=>!available.has(id)))throw new PermissionError("Choose an existing contact.");}
+  return rows.map(row=>row.contactId||resolved.get(toTitleCase(row.contactName)||"")||null);
 }

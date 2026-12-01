@@ -5,10 +5,10 @@ import {contacts,documents,chequeRegister,whatsappMessages,contactLedgers} from 
 import {OperationError} from "@/lib/operation-errors";
 type Tx=Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-export async function mergeContactReferences(tx:Tx,survivorId:string,loserIds:string[],displayName:string,expectedCompanyId:string|null){
+export async function mergeContactReferences(tx:Tx,survivorId:string,loserIds:string[],displayName:string){
  const ids=[survivorId,...loserIds];
  const locked=await tx.select({id:contacts.id,companyId:contacts.companyId}).from(contacts).where(inArray(contacts.id,ids)).orderBy(contacts.id).for("update");
- if(locked.length!==ids.length||locked.some(row=>row.companyId!==expectedCompanyId))throw new OperationError("These contacts changed. Refresh and select contacts in the same scope.");
+ if(locked.length!==ids.length)throw new OperationError("These contacts changed. Refresh the selected contacts.");
  const members=sql.join(ids.map(id=>sql`${id}::uuid`),sql`, `);
  // Deduplicate only editable pointers, preserving every opening document and
  // ledger entry so all positive and negative balances still contribute.

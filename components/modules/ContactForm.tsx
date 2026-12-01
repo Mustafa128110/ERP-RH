@@ -33,7 +33,6 @@ type ContactDefaults = {
 };
 
 function ContactEditFormBody({
-  companyOptions,
   contactId,
   defaults,
   onDone,
@@ -58,17 +57,7 @@ function ContactEditFormBody({
         <span className={labelTextClass}>Name</span>
         <input name="displayName" type="text" required value={displayName} onChange={(e) => setDisplayName(e.target.value)} className={inputClass} />
       </label>
-      <label className={labelClass}>
-        <span className={labelTextClass}>Scope</span>
-        <select name="companyId" defaultValue={defaults?.companyId ?? ""} className={inputClass}>
-          <option value="">Global (all companies)</option>
-          {companyOptions.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
+
       <label className={labelClass}>
         <span className={labelTextClass}>Company Name</span>
         <input name="companyName" type="text" defaultValue={defaults?.companyName ?? ""} className={inputClass} />
@@ -155,11 +144,11 @@ export function ContactBatchAddDialog({
       onDone={onDone}
       initialRows={initialRows}
       emptyRow={emptyBatchRow}
-      headers={["Name", "Scope", "Company Name", "Phone", "Email", "City", "Credit Limit"]}
+      headers={["Name", "Company Name", "Phone", "Email", "City", "Credit Limit"]}
       onSubmit={async (rows) => {
         const values: ContactBatchRow[] = rows.map((r) => ({
           displayName: r.displayName.trim(),
-          companyId: r.companyId || null,
+          companyId: null,
           companyName: r.companyName.trim() || null,
           phone: r.phone.trim() || null,
           email: r.email.trim() || null,
@@ -176,7 +165,7 @@ export function ContactBatchAddDialog({
           <td className={batchCellClass}>
             <input value={row.displayName} onChange={(e) => update({ displayName: e.target.value })} className={batchInputClass} placeholder="Name" />
           </td>
-          <td className="hidden"><input type="hidden" value={row.companyId} /></td>
+
           <td className={batchCellClass}>
             <input value={row.companyName} onChange={(e) => update({ companyName: e.target.value })} className={batchInputClass} />
           </td>
@@ -209,7 +198,7 @@ export function ContactBatchAddDialog({
 
 // The mirror of ProductsBatchEditDialog, for contacts. A contact typed into a
 // sale or purchase line is created name-only, so the list is full of rows with
-// no phone, no city, no scope — the red dot marks them. Ticking those and
+// no phone or city — the red dot marks them. Ticking those and
 // opening them here puts every field of every one of them on screen at once,
 // which is the only way filling a hundred of them in is not a hundred dialogs.
 //
@@ -219,7 +208,6 @@ export function ContactBatchAddDialog({
 
 const EDIT_HEADERS = [
   "Name",
-  "Scope",
   "Company Name",
   "Phone",
   "Email",
@@ -232,7 +220,6 @@ const EDIT_HEADERS = [
 
 const EDIT_HEADER_WIDTHS: Record<string, string> = {
   Name: "w-52",
-  Scope: "w-44",
   "Company Name": "w-48",
   Phone: "w-36",
   Email: "w-48",
@@ -368,7 +355,7 @@ export function ContactsBatchEditDialog({
               {rows.map((row, i) => (
                 <tr key={row.id}>
                   <td className={batchCellClass}>
-                    <input type="hidden" value={row.companyId ?? ""} />
+
                     <input
                       value={row.displayName}
                       onChange={(e) => update(i, { displayName: e.target.value })}

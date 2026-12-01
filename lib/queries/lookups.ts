@@ -183,8 +183,8 @@ export const getExpenseCategories = scopedLookup(CACHE.expenseCategories, expens
 // database check without importing this session-aware lookup module.
 export const getItemOptions = scopedLookup(CACHE.items, items.companyId, queryItemOptions);
 
-export const getContactOptions = scopedLookup(`${CACHE.contacts}:options`, contacts.companyId, (w) =>
-  db.select({ id: contacts.id, displayName: contacts.displayName, companyId: contacts.companyId }).from(contacts).where(w),
+export const getContactOptions = lookup(`${CACHE.contacts}:options`, () =>
+  db.select({ id: contacts.id, displayName: contacts.displayName, companyId: contacts.companyId }).from(contacts),
 );
 
 export const getBankAccountOptions = scopedLookup(CACHE.bankAccounts, bankAccounts.companyId, async (w) => {

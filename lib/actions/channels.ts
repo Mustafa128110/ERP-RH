@@ -12,20 +12,22 @@ import { guard, DUPLICATE } from "@/lib/actions/guard";
 import { recordAudit } from "@/lib/actions/audit";
 import { CACHE, invalidateLookups, invalidateReads, READ_DOMAIN } from "@/lib/queries/lookups";
 import { CHANNEL_COOKIE } from "@/lib/sale-constants";
+import {isPaidMode,type PaidMode} from "@/lib/sale-payments";
 
-export async function saveChannel(id: string | null, name: string) {
+export async function saveChannel(id: string | null, name: string, defaultPaidMode?:PaidMode) {
   return guard("Couldn't save the sales channel.", async () => {
     const session = await getLiveSession();
     requirePermission(session, "settings", "edit");
     const trimmed = name.trim();
+    if(defaultPaidMode!==undefined&&!isPaidMode(defaultPaidMode))return {error:"Choose Yes, No, Partial or Mixed as the default paid option."};
     if (!trimmed || trimmed.length > 100) return { error: "Enter a channel name of 1–100 characters." };
     const channelId = id ?? `channel-${randomUUID()}`;
-    if (id) await db.update(salesChannels).set({ name: trimmed }).where(eq(salesChannels.id, id));
-    else await db.insert(salesChannels).values({ id: channelId, name: trimmed });
+    if (id) await db.update(salesChannels).set({ name: trimmed,...(defaultPaidMode!==undefined?{defaultPaidMode}:{}) }).where(eq(salesChannels.id, id));
+    else await db.insert(salesChannels).values({ id: channelId, name: trimmed,defaultPaidMode:defaultPaidMode??"yes" });
     await invalidateLookups(CACHE.salesChannels);
-    await invalidateReads(READ_DOMAIN.sales, READ_DOMAIN.purchases, READ_DOMAIN.payments, READ_DOMAIN.expenses);
+    await invalidateReads(READ_DOMAIN.sales, READ_DOMAIN.purchases, READ_DOMAIN.payments, READ_DOMAIN.expenses,READ_DOMAIN.ledger);
     revalidatePath("/", "layout");
-    await recordAudit({ action: id ? "update" : "create", entity: "sales channel", summary: trimmed, detail: `Channel ID: ${channelId}` });
+    await recordAudit({ action: id ? "update" : "create", entity: "sales channel", summary: trimmed, detail: JSON.stringify({channelId,defaultPaidMode}) });
     return { success: true };
   }, { [DUPLICATE]: "A channel with that name already exists." });
 }
@@ -42,7 +44,7 @@ export async function setChannelActive(id: string, isActive: boolean) {
     });
     if (result.error) return result;
     await invalidateLookups(CACHE.salesChannels);
-    await invalidateReads(READ_DOMAIN.sales, READ_DOMAIN.purchases, READ_DOMAIN.payments, READ_DOMAIN.expenses);
+    await invalidateReads(READ_DOMAIN.sales, READ_DOMAIN.purchases, READ_DOMAIN.payments, READ_DOMAIN.expenses,READ_DOMAIN.ledger);
     revalidatePath("/", "layout");
     await recordAudit({ action: "update", entity: "sales channel", detail: `Channel ID: ${id}`, summary: isActive ? "Channel restored" : "Channel removed from new entries; history preserved" });
     return { success: true };

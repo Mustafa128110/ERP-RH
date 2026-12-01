@@ -5,3 +5,5 @@ drizzle/0077_contact_merge_conversion_edits.sql -text whitespace=blank-at-eol,bl
 supabase/migrations/20261201000077_contact_merge_conversion_edits.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 drizzle/0078_zero_balance_contact_deletion.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 supabase/migrations/20261201000078_zero_balance_contact_deletion.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+drizzle/0079_mixed_sales_global_contacts.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+supabase/migrations/20261201000079_mixed_sales_global_contacts.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

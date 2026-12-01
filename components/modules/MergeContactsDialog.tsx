@@ -6,7 +6,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { inputClass, labelClass, labelTextClass, submitClass, errorTextClass } from "@/components/ui/form-styles";
 import {contactMergeRevisions} from "@/lib/contact-merge";
 
-// Folding duplicate contacts into one. The list is every contact in scope; tick
+// Folding duplicate contacts into one. The list contains shared contacts; tick
 // the ones that are the same person, say which row survives, and choose the name
 // it keeps — those two are the whole decision.
 //
@@ -35,7 +35,6 @@ export function MergeContactsDialog({ onClose, onDone }: { onClose: () => void; 
 
   const byId = useMemo(() => new Map((candidates ?? []).map((c) => [c.id, c])), [candidates]);
   const chosen = selected.map((id) => byId.get(id)!).filter(Boolean);
-  const lockedCompanyId = chosen[0]?.companyId ?? null;
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -97,7 +96,6 @@ export function MergeContactsDialog({ onClose, onDone }: { onClose: () => void; 
                 <colgroup>
                   <col style={{ width: "13rem" }} />
                   <col style={{ width: "8rem" }} />
-                  <col style={{ width: "8rem" }} />
                   <col style={{ width: "11rem" }} />
                   <col style={{ width: "5.5rem" }} />
                   <col style={{ width: "5rem" }} />
@@ -105,7 +103,7 @@ export function MergeContactsDialog({ onClose, onDone }: { onClose: () => void; 
                 <tbody>
                   {visible.map((c) => {
                     const checked = selected.includes(c.id);
-                    const blocked = !checked && lockedCompanyId !== null && c.companyId !== lockedCompanyId;
+                    const blocked = false;
                     return (
                       <tr key={c.id} className={blocked ? "opacity-40" : ""}>
                         <td className="border-b border-sand px-2 py-1.5">
@@ -120,7 +118,6 @@ export function MergeContactsDialog({ onClose, onDone }: { onClose: () => void; 
                             <span className="text-ink">{c.displayName}</span>
                           </label>
                         </td>
-                        <td className="border-b border-sand px-2 py-1.5 text-steel">{c.company}</td>
                         <td className="border-b border-sand px-2 py-1.5 text-steel">{c.phone ?? "—"}</td>
                         <td className="border-b border-sand px-2 py-1.5 text-steel">{c.email ?? "—"}</td>
                         <td className="border-b border-sand px-2 py-1.5 text-right tabular-nums text-steel">

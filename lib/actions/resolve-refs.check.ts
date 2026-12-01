@@ -65,14 +65,11 @@ async function main() {
     assert.deepEqual(ids, ["global-acme"]);
   }
 
-  // --- A foreign company's contact id is refused, not silently attached ---
+  // --- Contacts are global; an old company label cannot restrict a picked id ---
   {
     const { tx } = fakeTx([{ id: "m52-only", companyId: m52, displayName: "M52 Supplier" }]);
-    await assert.rejects(
-      resolveContactIds(tx, [{ companyId: royal, contactId: "m52-only", contactName: "" }]),
-      /doesn't belong to this company/,
-      "a forged or stale id from another company is refused",
-    );
+    assert.deepEqual(await resolveContactIds(tx,[{companyId:royal,contactId:"m52-only",contactName:""}]),["m52-only"]);
+    await assert.rejects(resolveContactIds(tx,[{companyId:royal,contactId:"missing",contactName:""}]),/existing contact/);
   }
 
   // --- Blank rows resolve to null, not to a contact named "" ---
@@ -97,7 +94,7 @@ async function main() {
       { companyId: royal, contactId: null, contactName: "Acme" },
       { companyId: royal, contactId: null, contactName: "Widgets" },
     ]);
-    assert.deepEqual(ids, ["royal-acme", "global-widgets"]);
+    assert.deepEqual(ids, ["global-acme", "global-widgets"],"company labels do not affect contact selection");
   }
 
   // --- One name repeated across rows creates one contact, not one per row ---
@@ -114,15 +111,15 @@ async function main() {
     assert.equal(selects.length, 1, "one SELECT, whatever the row count");
   }
 
-  // --- The same name under two companies is two contacts ---
+  // --- The same name is one global contact across companies ---
   {
     const { tx, inserted } = fakeTx([]);
     const ids = await resolveContactIds(tx, [
       { companyId: royal, contactId: null, contactName: "Shared Name" },
       { companyId: m52, contactId: null, contactName: "Shared Name" },
     ]);
-    assert.equal(inserted[0].length, 2, "a contact belongs to one company");
-    assert.notEqual(ids[0], ids[1]);
+    assert.equal(inserted[0].length, 1, "a contact is shared across companies");
+    assert.equal(ids[0], ids[1]);
   }
 
   // --- Ids come back aligned with the rows they were asked for ---

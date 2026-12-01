@@ -77,7 +77,7 @@ export const READ_DEPENDS_ON: Record<ReadDomain, readonly string[]> = {
   // listLedger: the entries, plus recent payments and invoices per contact. The
   // settlement accounts are joined to drop payments booked against another
   // company's account, so a bank or cash account change can change this list.
-  ledger: ["contactLedgers", "ledgerEntries", "documents", "companies", "contacts", "bankAccounts", "cashAccounts"],
+  ledger: ["salesChannels", "contactLedgers", "ledgerEntries", "documents", "companies", "contacts", "bankAccounts", "cashAccounts"],
   // listExpenses, down to who entered each one.
   expenses: ["salesChannels", "expenses", "expenseCategories", "companies", "bankAccounts", "cashAccounts", "chequeRegister", "users"],
   // Stock on hand is the movement ledger grouped by item, unit and location —

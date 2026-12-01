@@ -60,8 +60,9 @@ export const salesChannels = pgTable("sales_channels", {
   id: text("id").primaryKey(),
   name: varchar("name", { length: 100 }).notNull().unique(),
   isActive: boolean("is_active").notNull().default(true),
+  defaultPaidMode: text("default_paid_mode").notNull().default("yes"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}).enableRLS();
+},table=>[check("sales_channels_paid_mode_check",sql`${table.defaultPaidMode} IN ('yes','no','partial','mixed')`)]).enableRLS();
 
 export const chequeTypeEnum = pgEnum("cheque_type", [
   "ACCOUNT_PAYEE",
@@ -267,9 +268,8 @@ export const contacts = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     code: varchar("code", { length: 30 }).unique(),
-    // Nullable: a contact with no companyId is global (visible to every
-    // company); set it to scope the contact to one company only — same
-    // nullable-scope shape as `locations` above.
+    // Legacy transport compatibility only. The database enforces NULL and
+    // normalises old queued forms; every contact is shared without a scope.
     companyId: uuid("company_id").references(() => companies.id),
     displayName: varchar("display_name", { length: 200 }).notNull(),
     companyName: varchar("company_name", { length: 200 }),
@@ -283,8 +283,9 @@ export const contacts = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   },
   (table) => [
-    // The contacts list and every picker scope by company.
+    // Retained for compatibility with older application builds.
     index("idx_contacts_company").on(table.companyId),
+    check("contacts_global_check",sql`${table.companyId} IS NULL`),
   ],
 );
 
@@ -529,6 +530,7 @@ export const documents = pgTable(
     // the balance still owed.
     isPaid: boolean("is_paid").notNull().default(false),
     paidAmount: numeric("paid_amount", { precision: 18, scale: 2 }).notNull().default("0"),
+    salePaidMode: text("sale_paid_mode"),
     // Settlement — exactly one set (or a cheque_register row linked via
     // cheque_register.document_id) per payment/paid-purchase document.
     bankAccountId: uuid("bank_account_id").references(() => bankAccounts.id),
@@ -575,7 +577,24 @@ export const documents = pgTable(
     index("idx_documents_contact").on(table.contactId),
     index("idx_documents_status").on(table.status),
     index("idx_documents_type").on(table.documentTypeId),
+    check("documents_sale_paid_mode_check",sql`${table.salePaidMode} IS NULL OR ${table.salePaidMode} IN ('yes','no','partial','mixed')`),
   ],  );
+
+// Exact cash and bank amounts received when a sales invoice was posted.
+export const documentSettlements = pgTable("document_settlements", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(()=>companies.id),
+  documentId: uuid("document_id").notNull().references(()=>documents.id,{onDelete:"cascade"}),
+  position: integer("position").notNull(),
+  bankAccountId: uuid("bank_account_id").references(()=>bankAccounts.id),
+  cashAccountId: uuid("cash_account_id").references(()=>cashAccounts.id),
+  amount: numeric("amount",{precision:18,scale:2}).notNull(),
+},table=>[
+  unique().on(table.documentId,table.position),
+  foreignKey({columns:[table.companyId,table.documentId],foreignColumns:[documents.companyId,documents.id],name:"document_settlements_company_document_fk"}),
+  check("document_settlements_amount_check",sql`${table.amount}>0`),
+  check("document_settlements_account_check",sql`num_nonnulls(${table.bankAccountId},${table.cashAccountId})=1`),
+]).enableRLS();
 
 // Issues every sequential number in the app — item SKUs (RH-00042) and document
 // numbers (SI-0007) alike — one row per counter, keyed by an opaque scope

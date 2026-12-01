@@ -23,6 +23,10 @@ import { inCompany } from "@/lib/contact-scope";
 import type { PartyLedgerEntry, PartyLedgerResult } from "@/lib/client-actions/ledger";
 
 const readOnlyClass = `${fieldClass} flex items-center bg-ivory text-steel`;
+function channelCell(row:Row,kind:"name"|"payable"|"receivable"){
+ const channels=JSON.parse(String(row._channels??"[]")) as {channelId:string;name:string;balance:number}[];
+ return channels.length?<div className="flex flex-col gap-1">{channels.map(channel=><span key={channel.channelId} className="min-h-5 whitespace-nowrap">{kind==="name"?channel.name:kind==="payable"?channel.balance<0?money(-channel.balance):"—":channel.balance>0?money(channel.balance):"—"}</span>)}</div>:kind==="name"?"—":String(row[kind==="payable"?"creditBalance":"debtBalance"]??"—");
+}
 
 
 
@@ -37,17 +41,20 @@ const buildColumns: ColumnDef[] = [
     label: "Contact",
   },
   { key: "company", label: "Company", width: 112 },
+  {key:"channel",label:"Channel",width:150,render:row=>channelCell(row,"name")},
   {
     key: "creditBalance",
     label: "Payable", // We Owe
     align: "right",
     width: 152,
+    sortable:true,sortBy:"_payable",render:row=>channelCell(row,"payable"),
   },
   {
     key: "debtBalance",
     label: "Receivable", // Owes Us
     align: "right",
     width: 152,
+    sortable:true,sortBy:"_receivable",render:row=>channelCell(row,"receivable"),
   },
 ];
 
@@ -189,10 +196,14 @@ export function LedgerManager({
     id: `${b.companyId}:${b.contactId}`,
     displayName: b.displayName,
     company: b.company,
+    _channels:JSON.stringify(b.channels??[]),
+    channel:(b.channels??[]).map(channel=>channel.name).join("\n"),
+    _payable:b.channelPayable??Math.max(-b.balance,0),
+    _receivable:b.channelReceivable??Math.max(b.balance,0),
     // Exact statement-closing convention: positive is receivable, negative is
     // payable. The two screens now display the same signed source value.
-    creditBalance: b.balance < 0 ? money(-b.balance) : "—",
-    debtBalance: b.balance > 0 ? money(b.balance) : "—",
+    creditBalance: b.channels?.length?b.channels.map(channel=>channel.balance<0?money(-channel.balance):"—").join("\n"):b.balance < 0 ? money(-b.balance) : "—",
+    debtBalance: b.channels?.length?b.channels.map(channel=>channel.balance>0?money(channel.balance):"—").join("\n"):b.balance > 0 ? money(b.balance) : "—",
   }));
 
   useNewEntry(() => setModal({ kind: "add" }));
