@@ -5,7 +5,7 @@ import { useRef, useState, useTransition } from "react";
 import { useNewEntry } from "@/components/layout/KeyboardShortcuts";
 import { ContactEditForm, ContactBatchAddDialog, ContactsBatchEditDialog } from "@/components/modules/ContactForm";
 import { MergeContactsDialog } from "@/components/modules/MergeContactsDialog";
-import { getContact, deleteContacts } from "@/lib/client-actions/contacts";
+import { getContact, getContactDeletionPreview, deleteContacts } from "@/lib/client-actions/contacts";
 import { Dialog } from "@/components/ui/Dialog";
 import { DataTable } from "@/components/ui/DataTable";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -115,13 +115,27 @@ export function ContactsManager({ rows, companyOptions }: { rows: Row[]; company
   const [, startTransition] = useTransition();
   useNewEntry(() => setModal({ kind: "batch" }));
 
+  function removeSelected(){
+    startDelete(async()=>{
+      setDeleteError("");
+      try{
+        const preview=await getContactDeletionPreview(selected);
+        if(preview.error||!preview.contacts){setDeleteError(preview.error??"Could not check the selected contacts.");return;}
+        if(!confirm(`Every selected ledger is 0. Delete ${preview.contacts.map(row=>row.displayName).join(", ")}? All references will move to Counter and their personal ledgers will be removed. This cannot be undone.`))return;
+        const result=await deleteContacts(preview.contacts.map(row=>row.id),true);
+        setDeleteError(result.error??"");
+        if(!result.error){setSelected([]);warmed.current.clear();router.refresh();}
+      }catch{setDeleteError("Could not check or store the deletion. Your selection is preserved; retry when connected.");}
+    });
+  }
+
   return (
     <div className="flex h-full flex-col gap-2">
       <PageHeader
         title="Contacts"
         subtitle={selected.length > 0 ? `${selected.length} of ${rows.length} contact(s) selected` : `${rows.length} contact(s)`}
       >
-        <button type="button" disabled={!selected.length || deleting} onClick={() => { if (!confirm(`Delete ${selected.length} unused contact(s)? Referenced contacts will be kept.`)) return; startDelete(async () => { const result = await deleteContacts(selected); setDeleteError(result.error ?? ""); if (!result.error) { setSelected([]); router.refresh(); } }); }} className="rounded border border-error/30 px-3 py-2 text-sm text-error disabled:opacity-40">{deleting ? "Deleting…" : "Delete selected"}</button>
+        <button type="button" disabled={!selected.length || deleting} onClick={removeSelected} className="rounded border border-error/30 px-3 py-2 text-sm text-error disabled:opacity-40">{deleting ? "Checking…" : "Delete selected"}</button>
         <button
           type="button"
           onClick={() => setModal({ kind: "batchEdit" })}

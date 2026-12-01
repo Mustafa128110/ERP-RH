@@ -68,7 +68,7 @@ export function canonicalJson(value: unknown): string {
 
 // Explicit confirmation is attached only after the saved refusal is reviewed.
 export function confirmedArguments(action: string, args: CommandValue[]): CommandValue[] {
-  if (action === "ledger.deleteLedgerRow") return [args[0], true];
+  if (action === "ledger.deleteLedgerRow" || action === "contacts.deleteContacts") return [args[0], true];
   return args.map(arg => {
     if (arg && !Array.isArray(arg) && typeof arg === "object" && Array.isArray(arg.$form)) {
       return { $form: [...arg.$form.filter(pair => !Array.isArray(pair) || pair[0] !== "confirmAllocations"), ["confirmAllocations", "1"]] };

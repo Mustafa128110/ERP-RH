@@ -46,6 +46,7 @@ async function main() {
   assert.notEqual(draftOperationId("sale"), identity, "the next sale gets a different identity");
 
   assert.deepEqual(confirmedArguments("ledger.deleteLedgerRow", ["document", false]), ["document", true]);
+  assert.deepEqual(confirmedArguments("contacts.deleteContacts", [["contact-a","contact-b"],false]),[["contact-a","contact-b"],true],"a saved contact deletion can answer its explicit confirmation request");
   const confirmedForm = confirmedArguments("sales.updateSale", [null, { $form: [["confirmAllocations", "0"], ["amount", "5"]] }]);
   assert.equal((decodeArgument(confirmedForm[1]) as FormData).get("confirmAllocations"), "1");
   assert.equal((decodeArgument(confirmedForm[1]) as FormData).get("amount"), "5");

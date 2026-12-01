@@ -129,6 +129,7 @@ export const commandReads = {
   "categories.getCategory": categories.getCategory,
   "companies.listCompanies": companies.listCompanies,
   "companies.getCompany": companies.getCompany,
+  "contacts.getContactDeletionPreview": contacts.getContactDeletionPreview,
   "contacts.listContacts": contacts.listContacts,
   "contacts.getContact": contacts.getContact,
   "contacts.getContactsForEdit": contacts.getContactsForEdit,

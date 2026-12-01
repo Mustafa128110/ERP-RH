@@ -13,36 +13,37 @@ import { guard, DUPLICATE, type ActionResult, type CreateResult } from "@/lib/ac
 import { recordAudit } from "@/lib/actions/audit";
 import { toTitleCase } from "@/lib/format";
 import type { AuthSession } from "@/lib/auth/session";
-import { recordReferences } from "@/lib/queries/record-references";
 import { mergeContactReferences } from "@/lib/queries/contact-merge";
+import {previewContactDeletion,deleteSettledContacts} from "@/lib/queries/contact-deletion";
+import {withReadSnapshot} from "@/lib/db/read-snapshot";
 
-export async function deleteContacts(contactIds: string[]): Promise<ActionResult> {
+export async function getContactDeletionPreview(contactIds:string[]){
+  const session=await getLiveSession();
+  requireContactPermission(session,"delete");
+  const scope=or(await companyInPermissionScope(contacts.companyId,session,"customers","delete"),await companyInPermissionScope(contacts.companyId,session,"suppliers","delete"));
+  return withReadSnapshot(()=>previewContactDeletion(db,[...new Set(contactIds)],scope));
+}
+
+export async function deleteContacts(contactIds: string[], confirmed=false): Promise<ActionResult> {
   return guard("Couldn't delete the contacts.", async () => {
     const session = await getLiveSession();
     requireContactPermission(session, "delete");
     const ids = [...new Set(contactIds)];
     if (!ids.length) return { error: "Select a contact to delete." };
     const scope = or(await companyInPermissionScope(contacts.companyId, session, "customers", "delete"), await companyInPermissionScope(contacts.companyId, session, "suppliers", "delete"));
-    const result = await db.transaction(async (tx) => {
-      const selected = await tx.select({ id: contacts.id, name: contacts.displayName }).from(contacts).where(and(inArray(contacts.id, ids), scope)).for("update");
-      if (selected.length !== ids.length) return { error: "Some contacts no longer exist or are outside your access." };
-      const references = await recordReferences(tx, "contacts", ids);
-      if (references.length) return { error: `Cannot delete contacts used by ${references.map((reference) => `${reference.table.replace("public.", "")} (${reference.count})`).join(", ")}. Their history is preserved; you can mark them inactive instead.` };
-      await tx.delete(contacts).where(inArray(contacts.id, ids));
-      return { success: true, names: selected.map((contact) => contact.name) };
-    });
-    if (result.error) return { error: result.error };
-    await invalidateLookups(CACHE.contacts);
+    const result = await db.transaction(tx=>deleteSettledContacts(tx,ids,scope,confirmed));
+    if (result.error) return { error: result.error,needsConfirmation:result.needsConfirmation };
+    await invalidateLookups(CACHE.contacts,CACHE.cheques,CACHE.contactLedgers);
     await invalidateReads(...READS);
     revalidatePath("/contacts");
-    await recordAudit({ action: "delete", entity: "contact", summary: result.names?.slice(0, 5).join(", ") ?? `${ids.length} contacts deleted` });
+    await recordAudit({ action: "delete", entity: "contact", summary: result.names?.slice(0, 5).join(", ") ?? `${ids.length} contacts deleted`,detail:JSON.stringify({counterId:result.counterId,ledgers:"Zero in every channel; archived and removed",references:"Reassigned to Counter"}) });
     return { success: true };
   });
 }
 
 // A contact's name is printed on every document it is party to, so renaming one
-// changes six lists at once. Cancelling its documents (deleteContact) and
-// unlinking its cheques reach the last one — accounts — through the register.
+// changes six lists at once. Deleting a settled contact also reassigns its
+// documents and cheques to Counter and archives its personal ledger.
 const READS = [
   READ_DOMAIN.sales,
   READ_DOMAIN.purchases,
