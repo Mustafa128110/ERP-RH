@@ -1,6 +1,6 @@
 import {tableForCommand} from "./command-tables";
 import type {SavedCommand} from "./command-protocol";
-const getters:Record<string,string>={products:"getProductsForEdit",contacts:"getContactsForEdit",sales:"getSale",purchases:"getStockPurchase",payments:"getPayment",quotations:"getQuotation","stock-adjustments":"getStockAdjustment","stock-transfers":"getStockTransfer",companies:"getCompany",categories:"getCategory",units:"getUnit",taxes:"getTax",roles:"getRoleForEdit","unit-conversions":"getUnitConversion"};
+const getters:Record<string,string>={products:"getProductsForEdit",contacts:"getContactsForEdit",sales:"getSale",purchases:"getStockPurchase",payments:"getPayment",quotations:"getQuotation","stock-adjustments":"getStockAdjustment","stock-conversions":"getStockConversion","stock-transfers":"getStockTransfer",companies:"getCompany",categories:"getCategory",units:"getUnit",taxes:"getTax",roles:"getRoleForEdit","unit-conversions":"getUnitConversion"};
 const lists:Record<string,string>={brands:"listBrands",locations:"listLocations",accounts:"listCheques"};
 export function correctionRead(entry:SavedCommand):{action:string;args:unknown[]}|null{
  const domain=entry.action.split(".")[0],table=tableForCommand(entry.action);

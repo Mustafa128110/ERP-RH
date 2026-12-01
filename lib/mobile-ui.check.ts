@@ -42,6 +42,10 @@ assert.match(table, /visibleDialogs/, "DataTable arrow-key navigation must ignor
 assert.ok(!css.includes("border-color: transparent"), "scrolling a table must keep its container border visible");
 assert.match(table, /mobile-data-list[\s\S]*bg-white/, "table container must keep an explicit surface background");
 assert.match(dashboardLayout, /MobileWorkspaceRail/, "dashboard layout must render the mobile right side panel");
+assert.match(workspace, /visible && expanded \? "flex" : "hidden"/, "mobile panel must be entirely hidden until expanded");
+assert.match(workspace, /inert=\{!visible \|\| !expanded\}/, "collapsed mobile controls must not be focusable");
+const syncStatus=read("components/layout/SyncStatus.tsx");
+assert.match(syncStatus,/createPortal\([\s\S]*document.body/,"sync details and correction UI must escape header clipping and stacking");
 assert.match(pageHeader, /mobileRail/, "PageHeader actions must move into the mobile right side panel");
 assert.match(table, /label="Table controls" mobileRail/, "DataTable search must move into the mobile right side panel");
 assert.match(css, /@media \(max-width: 767px\)[\s\S]*\[data-workspace-controls="Application"\][\s\S]*grid-template-rows: 1fr/, "mobile global search bar must stay visible when the table scrolls");

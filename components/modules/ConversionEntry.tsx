@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useRef,useState,useSyncExternalStore} from "react";
-import {createStockConversion,type getConversionOptions} from "@/lib/client-actions/stock-conversions";
+import {createStockConversion,updateStockConversion,type getConversionOptions,type getStockConversion} from "@/lib/client-actions/stock-conversions";
 import {useChannels,ChannelField} from "@/components/layout/ChannelProvider";
 import {entryChannel} from "@/lib/sale-constants";
 import {useRecoveryState} from "@/components/ui/FormRecovery";
@@ -28,15 +28,16 @@ function trailing<T>(rows:T[],isActive:(row:T)=>boolean,blank:()=>T):T[]{return 
 function shares(rows:OutputRow[]):OutputRow[]{const count=rows.filter(activeOutput).length;let index=0;return rows.map(row=>!activeOutput(row)?row:{...row,costShare:String(++index===count?100-Math.floor(10000/count)/100*(count-1):Math.floor(10000/count)/100)});}
 const inputColumns:ColumnDef[]=[{key:"__sno",label:"#",width:44},{key:"item",label:"Product",width:200},{key:"unit",label:"Unit",width:96},{key:"quantity",label:"Quantity",align:"right",width:88},{key:"remove",label:"",width:44}];
 const outputColumns:ColumnDef[]=[{key:"__sno",label:"#",width:44},{key:"mode",label:"Product type",width:128},{key:"item",label:"Product",width:200},{key:"unit",label:"Unit / New base unit",width:128},{key:"quantity",label:"Quantity",align:"right",width:88},{key:"salesRate",label:"Selling rate",align:"right",width:104},{key:"costShare",label:"Cost share %",align:"right",width:96},{key:"remove",label:"",width:44}];
-export function ConversionEntry({options,onDone}:{options:Options;onDone:()=>void}){
+export function ConversionEntry({options,onDone,defaults}:{options:Options;onDone:()=>void;defaults?:Awaited<ReturnType<typeof getStockConversion>>}){
  const {channels,selected}=useChannels();useClientUserId();
  useEffect(()=>{saveClientCache("locations",options.locationOptions);saveClientCache("units",options.unitOptions);saveClientCache("items",options.itemOptions);},[options]);
  const historyKey=scopedDraftKey("conversion-templates");
  const history=useSyncExternalStore(subscribeDraft,()=>draftSnapshot<Template[]>(historyKey),noDraft)??[];
- const [channelId,setChannelId]=useRecoveryState("channelId",entryChannel(channels,selected));
- const [locationId,setLocationId]=useRecoveryState("locationId",options.locationOptions[0]?.id??(options.canUseUnassigned?"unassigned":""));
- const [date,setDate]=useRecoveryState("documentDate",todayISO()),[note,setNote]=useRecoveryState("note","");
- const [inputs,setInputs]=useRecoveryState<InputRow[]>("inputs",()=>[blankInput()]),[outputs,setOutputs]=useRecoveryState<OutputRow[]>("outputs",()=>[blankOutput()]);
+ const [channelId,setChannelId]=useRecoveryState("channelId",defaults?.channelId??entryChannel(channels,selected));
+ const [locationId,setLocationId]=useRecoveryState("locationId",defaults?(defaults.locationId??"unassigned"):options.locationOptions[0]?.id??(options.canUseUnassigned?"unassigned":""));
+ const [date,setDate]=useRecoveryState("documentDate",defaults?.documentDate??todayISO()),[note,setNote]=useRecoveryState("note",defaults?.note??"");
+ const initialRow=(row:{itemId:string;unitId:string;quantity:number}):InputRow=>({...row,itemName:options.itemOptions.find(item=>item.id===row.itemId)?.name??"",unitName:options.unitOptions.find(unit=>unit.id===row.unitId)?.name??"",quantity:String(row.quantity)});
+ const [inputs,setInputs]=useRecoveryState<InputRow[]>("inputs",()=>defaults?[...defaults.inputs.map(initialRow),blankInput()]:[blankInput()]),[outputs,setOutputs]=useRecoveryState<OutputRow[]>("outputs",()=>defaults?[...defaults.outputs.map(row=>({...initialRow(row),mode:"existing" as const,salesRate:String(row.salesRate),costShare:String(row.costShare)})),blankOutput()]:[blankOutput()]);
  const [operationId]=useRecoveryState("operationId",()=>crypto.randomUUID());
  const names=(row:InputRow)=>({...row,itemName:row.itemName??options.itemOptions.find(item=>item.id===row.itemId)?.name??"",unitName:row.unitName??options.unitOptions.find(unit=>unit.id===row.unitId)?.name??""});
  const inputRows=inputs.map(names),outputRows=outputs.map(row=>({...row,...names({...row,itemName:row.itemName??row.newName})}));
@@ -61,12 +62,12 @@ export function ConversionEntry({options,onDone}:{options:Options;onDone:()=>voi
    if(!row.itemName.trim()||row.mode==="existing"&&!find(options.itemOptions,row.itemName)){setError(`Output row ${index+1}: choose an existing product or enter a new product name.`);return;}
    if(!find(options.unitOptions,row.unitName)){setError(`Output row ${index+1}: choose a stock unit.`);return;}
   }
-  const payload={companyId:options.companyOptions[0]?.id??"",channelId,locationId:locationId==="unassigned"?null:locationId,documentDate:date,note,operationId,
+  const payload={companyId:defaults?.companyId??options.companyOptions[0]?.id??"",channelId,locationId:locationId==="unassigned"?null:locationId,documentDate:date,note,operationId,
    ...conversionLines(consumed.map(row=>({itemId:find(options.itemOptions,row.itemName)!.id,unitId:find(options.unitOptions,row.unitName)!.id,quantity:Number(row.quantity)})),
     produced.map(row=>({itemId:row.mode==="existing"?find(options.itemOptions,row.itemName)!.id:"",newName:row.mode==="new"?row.itemName:undefined,unitId:find(options.unitOptions,row.unitName)!.id,quantity:Number(row.quantity),salesRate:Number(row.salesRate),costShare:Number(row.costShare)})))};
   try{validateConversion(payload.inputs,payload.outputs);}catch(problem){setError(problem instanceof Error?problem.message:"Check the conversion rows.");return;}
   setPending(true);try{
-   const result=await createStockConversion(payload);
+   const result=defaults?await updateStockConversion(defaults.id,{...payload,_revision:defaults._revision}):await createStockConversion(payload);
    if(result.error)setError(result.error);else if(result.success){const saved={inputs:consumed,outputs:produced};const old=readDraft<Template[]>(historyKey)??[];saveDraft(historyKey,[saved,...old.filter(row=>JSON.stringify(row)!==JSON.stringify(saved))].slice(0,20));resetDraftSnapshot(historyKey);onDone();}
   }catch{setError("Could not store the conversion. Your rows are preserved; retry the same operation.");}finally{setPending(false);}
  }
@@ -113,6 +114,6 @@ export function ConversionEntry({options,onDone}:{options:Options;onDone:()=>voi
    </div>
    <p className="text-xs text-steel">Cost shares must total 100%.</p>
   </section>
-  <label className="text-sm">Note<input placeholder="Conversion note" value={note} onChange={event=>setNote(event.target.value)} className={field}/></label>{error&&<p role="alert" className="text-sm text-error">{error}</p>}<button type="submit" disabled={pending} className="self-end rounded bg-navy-800 px-4 py-2 text-sm text-white disabled:opacity-50">{pending?"Storing…":"Post conversion"}</button>
+  <label className="text-sm">Note<input placeholder="Conversion note" value={note} onChange={event=>setNote(event.target.value)} className={field}/></label>{error&&<p role="alert" className="text-sm text-error">{error}</p>}<button type="submit" disabled={pending} className="self-end rounded bg-navy-800 px-4 py-2 text-sm text-white disabled:opacity-50">{pending?"Storing…":defaults?"Save conversion":"Post conversion"}</button>
  </form>;
 }

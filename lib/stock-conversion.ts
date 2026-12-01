@@ -1,6 +1,18 @@
 import {OperationError} from "./operation-errors";
 export type ConversionInput = {itemId:string;unitId:string;quantity:number};
 export type ConversionOutput = {itemId:string;newName?:string;unitId:string;quantity:number;salesRate:number;costShare:number};
+export type StockConversionValues={companyId:string;channelId:string;locationId:string|null;documentDate:string;note?:string;inputs:ConversionInput[];outputs:ConversionOutput[]};
+// Older documents have costs but no recipe percentages. Reconstruct a usable
+// allocation from those costs; keep zero-cost outputs positive and distribute
+// a completely unpriced conversion equally. New recipes retain exact shares.
+export function restoredConversionShares(rows:{costShare:string|null;cost:string|null}[]):number[]{
+ if(!rows.length)return [];
+ if(rows.every(row=>row.costShare!==null))return rows.map(row=>Number(row.costShare));
+ const total=rows.reduce((sum,row)=>sum+Number(row.cost),0);
+ const weights=rows.map(row=>total>0?Math.max(Number(row.cost)/total,0.000001):1);
+ const sum=weights.reduce((sum,weight)=>sum+weight,0);
+ return weights.map(weight=>weight/sum*100);
+}
 const text=(value:unknown)=>typeof value==="string"?value.trim():"";
 const nonzero=(value:unknown)=>value!==undefined&&value!==null&&String(value).trim()!==""&&Number(value)!==0;
 const numeric=(value:unknown)=>typeof value==="number"?value:typeof value==="string"?Number(value):value==null?0:Number.NaN;

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
+import {readFileSync} from "node:fs";
 import {sql} from "drizzle-orm";
 import {db} from "@/lib/db";
 import {items,units,documents,documentLines,inventoryTransactions,documentTypes,settings} from "@/lib/db/schema";
@@ -9,6 +10,8 @@ import {queryItemOptions} from "./item-options";
 import {queryProductRates} from "./products";
 import {commandContext} from "@/lib/db/command-context";
 async function main(){const rollback=new Error("rollback conversion fixtures");try{await db.transaction(async tx=>{
+ const [column]=await tx.execute<{exists:boolean}>(sql`SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='document_lines' AND column_name='conversion_cost_share')`);
+ if(!column.exists)await tx.execute(sql.raw(readFileSync("drizzle/0077_contact_merge_conversion_edits.sql","utf8")));
  const [company]=await tx.execute<{id:string}>(sql`SELECT id FROM companies LIMIT 1`),[user]=await tx.execute<{id:string}>(sql`SELECT id FROM users LIMIT 1`),[location]=await tx.execute<{id:string}>(sql`SELECT id FROM locations LIMIT 1`);
  const token=randomUUID(),sackUnit=randomUUID(),packetUnit=randomUUID(),sack=randomUUID();
  await tx.insert(units).values([{id:sackUnit,name:`QA sacks ${token}`,symbol:`S${token.slice(0,6)}`},{id:packetUnit,name:`QA packets ${token}`,symbol:`P${token.slice(0,6)}`}]);
@@ -48,6 +51,24 @@ async function main(){const rollback=new Error("rollback conversion fixtures");t
  assert.deepEqual((await tx.execute(sql`SELECT (SELECT count(*)::int FROM items) AS items,(SELECT count(*)::int FROM documents) AS documents,(SELECT count(*)::int FROM inventory_transactions) AS movements`))[0],before,"an invalid output unit rolls back every new record");
  await tx.insert(settings).values({companyId:company.id,key:`product_rates:${packet}`,value:JSON.stringify({rate1:"12.34",rate2:"11.11",rate3:"10.01",salesRate:"15.99"})});
  await commandContext.run({database:tx,afterCommit:[]},async()=>{const option=(await queryItemOptions(sql`items.id=${packet}::uuid`))[0];assert.equal(Number(option.rate),12.34);assert.equal(Number(option.salesRate),15.99);const product=(await queryProductRates([company.id])).find(product=>product.id===packet)!;assert.equal(Number(product.purchaseRate1),12.34);assert.equal(Number(product.purchaseRate2),11.11);assert.equal(Number(product.purchaseRate3),10.01);assert.equal(Number(product.salesRate),15.99);});
+ const edited=await postStockConversion(tx,{...shared,documentDate:"2026-12-01",note:"Edited quantities",operationId:randomUUID(),inputs:[{itemId:sack,unitId:sackUnit,quantity:2}],outputs:[{itemId:packet,unitId:packetUnit,quantity:75,salesRate:7,costShare:100}]},deeper.id);
+ assert.equal(edited.id,deeper.id);assert.equal(edited.number,deeper.number,"editing retains the original number");
+ const [editedHeader]=await tx.execute<{date:string;note:string}>(sql`SELECT document_date::text AS date,reason AS note FROM documents WHERE id=${edited.id}::uuid`);
+ assert.deepEqual(editedHeader,{date:"2026-12-01",note:"Edited quantities"});
+ const editedLines=await tx.execute<{movement:number;quantity:string;share:string|null}>(sql`SELECT it.movement,it.base_quantity::text AS quantity,dl.conversion_cost_share::text AS share FROM document_lines dl JOIN inventory_transactions it ON it.document_line_id=dl.id WHERE dl.document_id=${edited.id}::uuid ORDER BY dl.line_no`);
+ assert.deepEqual([...editedLines],[{movement:-1,quantity:"2.000",share:null},{movement:1,quantity:"75.000",share:"100"}],"edits replace rather than append stock movements");
+ await assert.rejects(()=>tx.transaction(nested=>postStockConversion(nested,{...shared,operationId:randomUUID(),inputs:[{itemId:sack,unitId:sackUnit,quantity:9}],outputs:[{itemId:packet,unitId:randomUUID(),quantity:90,salesRate:7,costShare:100}]},edited.id)));
+ assert.deepEqual([...(await tx.execute(sql`SELECT it.movement,it.base_quantity::text AS quantity,dl.conversion_cost_share::text AS share FROM document_lines dl JOIN inventory_transactions it ON it.document_line_id=dl.id WHERE dl.document_id=${edited.id}::uuid ORDER BY dl.line_no`))],[...editedLines],"failed edits restore the original lines and movements");
+ const [balanceAfterEdit]=await tx.execute<{quantity:string}>(sql`SELECT sum(it.movement*it.base_quantity)::text AS quantity FROM inventory_transactions it JOIN document_lines dl ON dl.id=it.document_line_id WHERE dl.item_id=${sack}::uuid`);
+ assert.equal(Number(balanceAfterEdit.quantity),-3);
+ const [revision]=await tx.execute<{revision:string}>(sql`SELECT xmin::text AS revision FROM documents WHERE id=${edited.id}::uuid`);
+ await assert.rejects(()=>tx.transaction(nested=>postStockConversion(nested,{...shared,_revision:String(Number(revision.revision)-1),operationId:randomUUID(),inputs:[{itemId:sack,unitId:sackUnit,quantity:9}],outputs:[{itemId:packet,unitId:packetUnit,quantity:90,salesRate:7,costShare:100}]},edited.id)),/changed since/);
+ const repeat=await postStockConversion(tx,{...shared,documentDate:"2026-12-02",operationId:randomUUID(),inputs:[{itemId:sack,unitId:sackUnit,quantity:2}],outputs:[{itemId:packet,unitId:packetUnit,quantity:75,salesRate:7,costShare:100}]});
+ assert.notEqual(repeat.id,edited.id);assert.notEqual(repeat.number,edited.number,"repeat conversion creates a separately numbered record");
+ assert.equal((await tx.execute<{date:string}>(sql`SELECT document_date::text AS date FROM documents WHERE id=${repeat.id}::uuid`))[0].date,"2026-12-02");
+ const repeatedId=randomUUID();
+ await postStockConversion(tx,{...shared,operationId:repeatedId,inputs:[{itemId:sack,unitId:sackUnit,quantity:1}],outputs:[{itemId:packet,unitId:packetUnit,quantity:50,salesRate:7,costShare:100}]});
+ await assert.rejects(()=>tx.transaction(nested=>postStockConversion(nested,{...shared,operationId:repeatedId,inputs:[{itemId:sack,unitId:sackUnit,quantity:1}],outputs:[{itemId:packet,unitId:packetUnit,quantity:50,salesRate:7,costShare:100}]})),/already/);
  throw rollback;
  });}catch(error){if(error!==rollback)throw error;}console.log("stock conversion FIFO, new-item rates, multi-input/output conservation and rollback checks passed (rolled back)");}
 main().finally(()=>db.$client.end()).catch(error=>{console.error(error);process.exitCode=1;});

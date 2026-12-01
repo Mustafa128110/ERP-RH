@@ -636,6 +636,7 @@ export const documentLines = pgTable(
     // Used by approval-gated stock adjustments. Pending adjustments have no
     // inventory_transaction yet, so the intended sign has to live on the line.
     stockMovement: smallint("stock_movement"),
+    conversionCostShare: numeric("conversion_cost_share"),
     // A sale line can be fulfilled by buying the item specifically from the
     // market. It still posts the outbound sale immediately; confirmation of the
     // linked request posts the matching inbound movement and the actual cost.
@@ -653,6 +654,7 @@ export const documentLines = pgTable(
     index("idx_document_lines_item").on(table.itemId),
     index("idx_document_lines_location").on(table.locationId),
     check("document_lines_stock_movement_check", sql`${table.stockMovement} IS NULL OR ${table.stockMovement} IN (-1, 1)`),
+    check("document_lines_conversion_share_check", sql`${table.conversionCostShare} IS NULL OR (${table.conversionCostShare} > 0 AND ${table.conversionCostShare} <= 100)`),
   ],  );
 
 // A standalone receipt/payment settles the oldest open invoices for its contact

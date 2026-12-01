@@ -5,4 +5,6 @@ import { backgroundAction, backgroundRead } from "@/lib/background-client";
 export type * from "@/lib/actions/stock-conversions";
 export const listStockConversions: typeof server.listStockConversions = backgroundRead("stock-conversions.listStockConversions", server.listStockConversions);
 export const getConversionOptions: typeof server.getConversionOptions = backgroundRead("stock-conversions.getConversionOptions", server.getConversionOptions);
+export const getStockConversion: typeof server.getStockConversion = backgroundRead("stock-conversions.getStockConversion", server.getStockConversion);
 export const createStockConversion: typeof server.createStockConversion = backgroundAction("stock-conversions.createStockConversion", server.createStockConversion);
+export const updateStockConversion: typeof server.updateStockConversion = backgroundAction("stock-conversions.updateStockConversion", server.updateStockConversion);

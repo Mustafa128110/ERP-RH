@@ -89,8 +89,7 @@ export function WorkspaceControls({
   );
 }
 
-// Persistent right side panel on mobile viewports (< 768px) holding page action
-// buttons, table search, and page filters. Never hides when the table scrolls.
+// Mobile controls stay mounted for draft preservation, but take no space until opened.
 export function MobileWorkspaceRail() {
   const workspace = useTableWorkspace();
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -132,9 +131,9 @@ export function MobileWorkspaceRail() {
 
   return (
     <>
+      {visible && !expanded && <button type="button" onClick={() => setExpanded?.(true)} aria-label="Expand controls panel" aria-expanded={false} aria-controls="mobile-workspace-controls" className="fixed bottom-4 right-3 z-30 flex h-11 items-center gap-1 rounded-md border border-sand bg-white px-3 text-xs font-medium text-navy-800 shadow-lg md:hidden print:hidden"><Icon name="chevronLeft" className="h-4 w-4" />Controls</button>}
       {visible && expanded && (
         <>
-          <div aria-hidden className="w-[4.5rem] shrink-0 md:hidden print:hidden" />
           <button
             type="button"
             aria-label="Collapse side panel"
@@ -144,6 +143,7 @@ export function MobileWorkspaceRail() {
         </>
       )}
       <aside
+        id="mobile-workspace-controls"
         ref={railRef}
         aria-label="Page actions and search"
         data-mobile-rail
@@ -160,7 +160,8 @@ export function MobileWorkspaceRail() {
             setExpanded(true);
           }
         }}
-        className={`workspace-mobile-rail print:hidden md:hidden ${visible ? "flex" : "hidden"}`}
+        inert={!visible || !expanded}
+        className={`workspace-mobile-rail print:hidden md:hidden ${visible && expanded ? "flex" : "hidden"}`}
       >
         <div className="flex shrink-0 items-center justify-center border-b border-sand p-1.5">
           <button

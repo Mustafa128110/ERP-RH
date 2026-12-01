@@ -20,6 +20,7 @@
 // dies is the user asking twice to delete it.
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSync } from "@/components/layout/SyncProvider";
 import { useOfflineReadiness } from "@/lib/offline-readiness";
 import { CommandReview } from "./PendingWork";
@@ -44,6 +45,8 @@ export function SyncStatus() {
   const [cancelArmedId, setCancelArmedId] = useState<string | null>(null);
   const [deleteArmedId, setDeleteArmedId] = useState<string | null>(null);
   const trayRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState({ top: 56, right: 8 });
 
   const pending = entries.filter((e) => e.status === "pending").length;
   const failed = entries.filter((e) => e.status === "failed").length;
@@ -51,8 +54,14 @@ export function SyncStatus() {
   // Click anywhere else, or Esc, closes the tray and drops any armed confirm.
   useEffect(() => {
     if (!open) return;
-    function onDown(e: MouseEvent) {
-      if (!trayRef.current?.contains(e.target as Node)) {
+    function place() {
+      const anchor = trayRef.current?.getBoundingClientRect();
+      const width=panelRef.current?.offsetWidth??Math.min(512,window.innerWidth-16);
+      if (anchor) setPosition({ top: Math.max(8,Math.min(anchor.bottom + 4, window.innerHeight - 120)), right: Math.min(Math.max(8,window.innerWidth-width-8),Math.max(8, window.innerWidth - anchor.right)) });
+    }
+    place();
+    function onDown(e: PointerEvent) {
+      if (!trayRef.current?.contains(e.target as Node) && !panelRef.current?.contains(e.target as Node)) {
         setOpen(false);
         setCancelArmedId(null);
         setDeleteArmedId(null);
@@ -60,16 +69,22 @@ export function SyncStatus() {
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         setOpen(false);
         setCancelArmedId(null);
         setDeleteArmedId(null);
       }
     }
-    document.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
     return () => {
-      document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
     };
   }, [open]);
 
@@ -113,6 +128,7 @@ export function SyncStatus() {
           }
         }}
         aria-expanded={open}
+        aria-controls="sync-status-tray"
         aria-label="Synchronisation status"
         className={`flex h-7 items-center gap-1.5 rounded border px-2 text-xs font-medium ${tone}`}
       >
@@ -125,8 +141,8 @@ export function SyncStatus() {
         {label}
       </button>
 
-      {open && (
-        <div className="absolute right-0 top-full z-50 mt-1 w-80 rounded-md border border-sand bg-white p-3 shadow-xl">
+      {open && createPortal(
+        <div id="sync-status-tray" ref={panelRef} role="region" aria-label="Synchronisation details" style={{ ...position, maxHeight: `calc(100dvh - ${position.top + 8}px)` }} className="fixed z-[100] w-[min(32rem,calc(100vw-1rem))] overflow-auto rounded-md border border-sand bg-white p-3 shadow-xl print:hidden">
           <div className="flex items-center justify-between pb-2">
             <p className="text-sm font-semibold text-navy-800">
               {!online
@@ -270,9 +286,9 @@ export function SyncStatus() {
           <p className="border-t border-sand pt-2 text-xs text-steel">
             Saved work stays on this device until confirmed. Retries reuse the same save ID to prevent duplicate records.
           </p>
-        </div>
+        </div>, document.body
       )}
-      {reviewing && <CommandReview key={reviewing.id} entry={reviewing} onClose={() => setReviewId(null)} />}
+      {reviewing && createPortal(<div className="relative z-[110] print:hidden"><CommandReview key={reviewing.id} entry={reviewing} onClose={() => setReviewId(null)} /></div>, document.body)}
     </div>
   );
 }

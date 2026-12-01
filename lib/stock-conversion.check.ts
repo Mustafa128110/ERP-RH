@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
-import {conversionCostShares,validateConversion,conversionLines,blankConversionLine} from "./stock-conversion";
+import {conversionCostShares,validateConversion,conversionLines,blankConversionLine,restoredConversionShares} from "./stock-conversion";
+assert.deepEqual(restoredConversionShares([{costShare:"60",cost:"0"},{costShare:"40",cost:"0"}]),[60,40],"zero-value recipes retain their exact percentages");
+assert.deepEqual(restoredConversionShares([{costShare:null,cost:"0"},{costShare:null,cost:"0"}]),[50,50]);
+const legacyShares=restoredConversionShares([{costShare:null,cost:"0.01"},{costShare:null,cost:"0"}]);
+assert.ok(legacyShares.every(share=>share>0));
+assert.deepEqual(conversionCostShares(0.01,legacyShares),[0.01,0],"legacy rounded-zero outputs remain repeatable");
 assert.deepEqual(conversionCostShares(100,[100]),[100]);
 assert.deepEqual(conversionCostShares(0.01,[50,50]),[0.01,0]);
 assert.deepEqual(conversionCostShares(100,[33.333,33.333,33.334]),[33.33,33.33,33.34]);

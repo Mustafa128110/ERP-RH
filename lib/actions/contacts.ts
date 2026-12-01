@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { contacts, companies, documents, chequeRegister } from "@/lib/db/schema";
@@ -14,6 +14,7 @@ import { recordAudit } from "@/lib/actions/audit";
 import { toTitleCase } from "@/lib/format";
 import type { AuthSession } from "@/lib/auth/session";
 import { recordReferences } from "@/lib/queries/record-references";
+import { mergeContactReferences } from "@/lib/queries/contact-merge";
 
 export async function deleteContacts(contactIds: string[]): Promise<ActionResult> {
   return guard("Couldn't delete the contacts.", async () => {
@@ -428,11 +429,15 @@ export async function mergeContacts(
     const session = await getLiveSession();
     requireContactPermission(session, "edit");
 
+    requireContactPermission(session, "delete");
+
     const survivorId = String(formData.get("survivorId") ?? "");
     const displayName = String(formData.get("displayName") ?? "").trim();
     let contactIds: string[];
     try {
-      contactIds = JSON.parse(String(formData.get("contactIds") ?? "[]"));
+      const parsed:unknown = JSON.parse(String(formData.get("contactIds") ?? "[]"));
+      if(!Array.isArray(parsed)||parsed.some(id=>typeof id!=="string"))return {error:"Choose contacts to merge."};
+      contactIds = [...new Set(parsed as string[])];
     } catch {
       return { error: "Nothing to merge." };
     }
@@ -455,20 +460,11 @@ export async function mergeContacts(
 
     const loserIds = contactIds.filter((id) => id !== survivorId);
 
-    await db.transaction(async (tx) => {
-      await tx.update(documents).set({ contactId: survivorId }).where(and(inArray(documents.contactId, loserIds), ne(documents.contactId, survivorId)));
-      await tx.update(chequeRegister).set({ contactId: survivorId }).where(and(inArray(chequeRegister.contactId, loserIds), ne(chequeRegister.contactId, survivorId)));
-      await tx.delete(contacts).where(and(inArray(contacts.id, loserIds), ne(contacts.id, survivorId)));
-      await tx.update(contacts).set({ displayName }).where(eq(contacts.id, survivorId));
-    });
+    await db.transaction(tx => mergeContactReferences(tx, survivorId, loserIds, displayName, rows[0].companyId));
 
-    // Cheques as well, and only on this path: the merge reassigns
-    // chequeRegister.contactId and documents.contactId and then deletes the
-    // losers, so the cached cheque list is left holding an id no contact has any
-    // more — a cheque picker would go on attributing cheques to a contact that
-    // no longer exists. The single-contact create/rename/update paths above
-    // write neither table, which is why they do not drop this key.
-    await invalidateLookups(CACHE.contacts, CACHE.cheques);
+    // Every contact reference now resolves to the surviving identity, including
+    // the cached cheque picker and channel-ledger list.
+    await invalidateLookups(CACHE.contacts, CACHE.cheques, CACHE.contactLedgers);
     await invalidateReads(...READS);
     revalidatePath("/contacts");
     revalidatePath("/ledger");
