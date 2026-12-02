@@ -25,10 +25,8 @@ import {StockConversionManager} from './components/modules/StockConversionManage
 import {StockSheet} from './components/modules/StockSheet';
 import {ProductName} from './components/ui/ProductName';
 import {setClientUserId} from './lib/client-user';
-import {clearDraft,saveDraft} from './lib/draft';
-import {encodeCacheValue} from './lib/cache-codec';
-window.seedLegacyConversion=()=>saveDraft('create:fixture-user:documents:stock-conversion',{revision:'0',fields:[],dates:[],states:{inputs:encodeCacheValue([{itemId:'sack',unitId:'sack-unit',quantity:'1'}]),outputs:encodeCacheValue([{itemId:'',newName:'Nail packets',mode:'new',unitId:'packet-unit',quantity:'50',salesRate:'5',costShare:'100'},{itemId:'',newName:'',mode:'new',unitId:'',quantity:'',salesRate:'',costShare:'100'}])}});
-window.clearConversionRecovery=()=>clearDraft('create:fixture-user:documents:stock-conversion');
+import {clearDraft} from './lib/draft';
+window.clearConversionRecovery=()=>{clearDraft('create:fixture-user:documents:stock-conversion');clearDraft('create:fixture-user:documents:stock-conversion-formula');};
 setClientUserId('fixture-user');
 import {ProfitCalendar} from './components/modules/ProfitCalendar';
 import {paginateExport} from './lib/export-pages';
@@ -47,7 +45,7 @@ window.showInvoices=()=>root.render(wrap(<InvoiceManager rows={[{id:'sale',numbe
 window.showLedgers=()=>root.render(wrap(<ContactLedgerPicker companyId='company' contactId='contact' contactName='Fixture contact' onClose={()=>{}} onExport={()=>{}}/>));
 window.showSheet=()=>root.render(wrap(<StockSheet source={[{id:'00000000-0000-0000-0000-000000000001',name:'Bolt',rate1:'100.00',rate2:'90.00',rate3:'80.00',salesRate:'110.00',onHand:'-5 Each'},{id:'00000000-0000-0000-0000-000000000002',name:'Nut',rate1:'10',salesRate:'12',onHand:'3 Each'}]} categoryOptions={[]} brandOptions={[]} onClose={()=>{window.sheetClosed=true;root.render(<p>Sheet saved</p>);}}/>));
 window.showFractions=()=>root.render(<ProductName name='Bolt 1 1/2x5/8'/>);
-window.showConversion=()=>root.render(wrap(<StockConversionManager rows={[]} options={{companyOptions:[{id:'company',name:'Royal Hardware'}],locationOptions:[{id:'warehouse',name:'Warehouse'}],canUseUnassigned:true,itemOptions:[{id:'sack',name:'Nail sack',baseUnitId:'sack-unit',salesRate:'300'}],unitOptions:[{id:'sack-unit',name:'Sack'},{id:'packet-unit',name:'Packet'}]}}/>));
+window.showConversion=()=>root.render(wrap(<StockConversionManager rows={[]} formulas={[{id:'formula',number:'CV-001',channel:'Editable fixture channel',inputs:'Nail sack × 1 + Binder × 2',outputs:'Nail packets × 50 + Nail boxes × 10'}]} options={{companyOptions:[{id:'company',name:'Royal Hardware'}],locationOptions:[{id:'warehouse',name:'Warehouse'},{id:'destination',name:'Finished goods'}],canUseUnassigned:true,itemOptions:[{id:'sack',name:'Nail sack',baseUnitId:'sack-unit',salesRate:'300'},{id:'binder',name:'Binder',baseUnitId:'packet-unit',salesRate:'1'},{id:'packet',name:'Nail packets',baseUnitId:'packet-unit',salesRate:'5'},{id:'box',name:'Nail boxes',baseUnitId:'packet-unit',salesRate:'8'}],unitOptions:[{id:'sack-unit',name:'Sack'},{id:'packet-unit',name:'Packet'}]}}/>));
 const profitRow={period:'2024-01',revenue:'1000',cost:'500',grossProfit:'500',expenses:'100',adjustments:'0',netProfit:'400',documents:2};
 window.showProfit=month=>root.render(<ProfitCalendar data={{month,canExport:true,months:[profitRow],days:[{...profitRow,period:'2024-01-01'}]}}/>);
 window.showSort=()=>root.render(<DataTable columns={[{key:'date',label:'Date'},{key:'name',label:'Name'},{key:'total',label:'Total'}]} rows={[{id:'one',date:'02-01-2024',name:'B',total:'10'},{id:'two',date:'01-01-2024',name:'A',total:'20'}]} idKey='id'/>);
@@ -74,6 +72,7 @@ const bundle=await build({stdin:{contents:entry,loader:'tsx',resolveDir:process.
   const source=readFileSync(file,'utf8');
   const names=[...source.matchAll(/export (?:const|async function) (\w+)/g)].map(match=>match[1]);
   const fixtures={
+   getStockConversionFormula:"{id:'formula',number:'CV-001',_revision:'1',companyId:'company',channelId:'new-channel',inputs:[{itemId:'sack',unitId:'sack-unit',quantity:1},{itemId:'binder',unitId:'packet-unit',quantity:2}],outputs:[{itemId:'packet',unitId:'packet-unit',quantity:50,salesRate:5,costShare:80},{itemId:'box',unitId:'packet-unit',quantity:10,salesRate:8,costShare:20}]}",
    getProductsForEdit:"{rows:[{id:'00000000-0000-0000-0000-000000000001',_revision:'1',companyId:'company',name:'Bolt',sku:'B1',urduName:null,categoryId:null,categoryName:null,brandId:null,brandName:null,baseUnitId:'each',taxable:false,isActive:true,ruleIds:[],stock:[{locationId:'warehouse',location:'Warehouse',unitId:'each',unit:'Each',onHand:-5}]},{id:'00000000-0000-0000-0000-000000000002',_revision:'2',companyId:'company',name:'Nut',sku:'N1',urduName:null,categoryId:null,categoryName:null,brandId:null,brandName:null,baseUnitId:'each',taxable:false,isActive:true,ruleIds:[],stock:[]}],unitOptions:[{id:'each',name:'Each'}],ruleOptions:[],supplierOptions:[],locationOptions:[{id:'warehouse',name:'Warehouse'}]}",
    getReturnableSale:"{id:'sale',number:'SI-100',_revision:'1',lines:[{sourceLineId:'line-a',itemName:'Nail sack',quantity:3,returnedQuantity:1,availableQuantity:2},{sourceLineId:'line-b',itemName:'Bolt',quantity:10,returnedQuantity:0,availableQuantity:10}],returns:[]}",
    listContactLedgers:"[{channelId:'counter',name:'Counter Sales',isActive:true,closedAt:null,balance:'300',entries:2},{channelId:'new-channel',name:'Editable fixture channel',isActive:true,closedAt:null,balance:'400',entries:1}]",
@@ -90,8 +89,61 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type',req.url=
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const browser=await chromium.launch({headless:true,...(process.env.ERP_BROWSER_EXECUTABLE?{executablePath:process.env.ERP_BROWSER_EXECUTABLE}:{})});
 const page=await browser.newPage({viewport:{width:1440,height:1000},acceptDownloads:true});const errors=[];page.on('pageerror',error=>errors.push(error.message));
+async function checkConversions(page){
+ await page.evaluate(()=>window.showConversion());await page.getByRole('button',{name:'New formula',exact:true}).click();
+ assert.equal(await page.getByLabel('Conversion date',{exact:true}).count(),0);
+ assert.equal(await page.getByText('Reuse a previous conversion',{exact:false}).count(),0);
+ assert.equal(await page.getByLabel('Note',{exact:true}).count(),0);
+ assert.equal(await page.getByRole('option',{name:'New product',exact:true}).count(),0);
+ await page.getByLabel('Formula 1 consumed product 1',{exact:true}).fill('Nail sack');await page.getByRole('option',{name:'Nail sack',exact:true}).click();
+ assert.equal(await page.getByLabel('Formula 1 consumed unit 1').inputValue(),'Sack');
+ await page.getByLabel('Formula 1 consumed quantity 1',{exact:true}).fill('1');
+ await page.getByLabel('Formula 1 produced product 1',{exact:true}).fill('New nail packets');
+ await page.getByLabel('Formula 1 produced unit 1').fill('Packet');await page.getByRole('option',{name:'Packet',exact:true}).click();
+ await page.getByLabel('Formula 1 produced quantity 1',{exact:true}).fill('50');
+ await page.getByLabel('Formula 1 produced salesRate 1',{exact:true}).fill('5');
+ assert.equal(await page.getByLabel('Formula 1 consumed product 2',{exact:true}).inputValue(),'');
+ assert.equal(await page.getByLabel('Formula 1 produced product 2',{exact:true}).inputValue(),'');
+ assert.equal(await page.getByText('Arrow keys navigate cells; Ctrl+Enter saves.',{exact:false}).count(),0);
+ const cells=await page.locator('.conversion-items-grid tbody tr:first-child td').evaluateAll(cells=>cells.map(cell=>({padding:getComputedStyle(cell).padding,border:getComputedStyle(cell).borderLeftWidth,control:cell.querySelector('input,select')})).map(({control,...cell})=>({...cell,...(control?{controlBorder:getComputedStyle(control).borderTopWidth,controlRadius:getComputedStyle(control).borderRadius}:{})})));
+ assert.ok(cells.filter(cell=>cell.controlBorder!==undefined).every(cell=>cell.padding==='0px'&&cell.border==='1px'&&cell.controlBorder==='0px'&&cell.controlRadius==='0px'),'conversion controls must meet their shared cell borders without gutters: '+JSON.stringify(cells));
+ await page.screenshot({path:join(out,'conversion-grid.png'),fullPage:true});
+ const equation=await page.locator('[aria-label="equals"]').evaluate(el=>({equals:el.getBoundingClientRect().x,left:el.previousElementSibling.getBoundingClientRect().right,right:el.nextElementSibling.getBoundingClientRect().left}));
+ assert.ok(equation.left<equation.equals&&equation.equals<equation.right,'consumed and produced tables share one row with an equals sign between them');
+ await page.setViewportSize({width:390,height:900});
+ assert.ok(await page.getByRole('dialog').evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth+1),'the formula equation scrolls inside the popup on phones');
+ await page.screenshot({path:join(out,'conversion-formula-mobile.png'),fullPage:true});
+ await page.setViewportSize({width:1440,height:1000});
+ await page.getByRole('button',{name:'Add another conversion',exact:true}).click();
+ await page.getByLabel('Formula 2 consumed product 1',{exact:true}).fill('Nail sack');await page.getByRole('option',{name:'Nail sack',exact:true}).click();
+ await page.getByLabel('Formula 2 consumed quantity 1',{exact:true}).fill('2');
+ await page.getByLabel('Formula 2 produced product 1',{exact:true}).fill('Nail boxes');await page.getByRole('option',{name:'Nail boxes',exact:true}).click();
+ await page.getByLabel('Formula 2 produced quantity 1',{exact:true}).fill('10');
+ await page.getByRole('button',{name:'Save formulas',exact:true}).click();
+ await page.waitForFunction(()=>window.actionLog.some(action=>action.name==='createStockConversionFormulas'));
+ const savedFormulas=await page.evaluate(()=>window.actionLog.findLast(action=>action.name==='createStockConversionFormulas').args[0]);
+ assert.equal(savedFormulas.channelId,'new-channel');assert.equal(savedFormulas.formulas.length,2);
+ assert.equal(savedFormulas.formulas[0].outputs[0].newName,'New nail packets');assert.equal(savedFormulas.formulas[1].outputs[0].itemId,'box');
+ assert.equal('documentDate' in savedFormulas,false);assert.equal('locationId' in savedFormulas,false);
+ await page.getByRole('tab',{name:'Conversions',exact:true}).click();
+ assert.equal(await page.locator('[data-date-field]').count(),0,'no date sits beside the convert button');
+ await page.getByRole('button',{name:'Convert',exact:true}).click();
+ await page.getByLabel('Formula',{exact:true}).selectOption('formula');
+ await page.getByLabel('Consumed quantity 2',{exact:true}).fill('6');
+ assert.equal(await page.getByLabel('Consumed quantity 1',{exact:true}).inputValue(),'3');
+ assert.ok(await page.getByLabel('Consumed quantity 1',{exact:true}).evaluate(input=>input.getBoundingClientRect().width<=120),'quantity fields leave room for product names');
+ await page.getByLabel('Produced into warehouse',{exact:true}).selectOption('destination');
+ await page.screenshot({path:join(out,'conversion-run.png'),fullPage:true});
+ await page.getByRole('dialog').getByRole('button',{name:'Convert',exact:true}).click();
+ await page.waitForFunction(()=>window.actionLog.some(action=>action.name==='createStockConversion'));
+ const conversion=await page.evaluate(()=>window.actionLog.findLast(action=>action.name==='createStockConversion').args[0]);
+ assert.equal(conversion.locationId,'warehouse');assert.equal(conversion.destinationLocationId,'destination');
+ assert.deepEqual(conversion.inputs.map(row=>row.quantity),[3,6]);assert.deepEqual(conversion.outputs.map(row=>row.quantity),[150,30]);assert.equal(conversion.formulaId,'formula');assert.match(conversion.documentDate,/^\d{4}-\d{2}-\d{2}$/);
+ await page.evaluate(()=>window.clearConversionRecovery());
+}
 try{
  await page.goto(`http://127.0.0.1:${server.address().port}`);
+ if(process.argv.includes('--conversions-only')){await checkConversions(page);assert.deepEqual(errors,[]);console.log(JSON.stringify({stock_conversion:'passed',formula_batches:'passed',warehouse_selection:'passed',artifacts:out}));}else{
  await page.evaluate(()=>window.showSale());await page.getByText('Payment account',{exact:true}).waitFor();
  const headers=await page.locator('.sale-items-grid thead th').allTextContents();
  assert.ok(headers.indexOf('Unit Price')<headers.indexOf('Rate List')&&headers.indexOf('Rate List')<headers.indexOf('Total'));
@@ -188,38 +240,7 @@ try{
  await page.getByRole('button',{name:'Create return',exact:true}).click();
  await page.waitForFunction(()=>window.actionLog.some(action=>action.name==='createSalesReturn'));
  assert.equal(await page.evaluate(()=>window.actionLog.findLast(action=>action.name==='createSalesReturn').args[1].returnMode),'partial');
- await page.evaluate(()=>window.showConversion());await page.getByRole('button',{name:'New conversion',exact:true}).click();
- await page.getByLabel('Input product 1',{exact:true}).fill('Nail sack');await page.getByRole('option',{name:'Nail sack',exact:true}).click();
- assert.equal(await page.getByLabel('Input stock unit 1').inputValue(),'Sack');
- await page.getByLabel('Input quantity 1',{exact:true}).fill('1');
- await page.getByLabel('New product name 1',{exact:true}).fill('Nail packets');
- await page.getByLabel('Output stock unit 1').fill('Packet');await page.getByRole('option',{name:'Packet',exact:true}).click();
- await page.getByLabel('Output quantity 1',{exact:true}).fill('50');
- await page.getByLabel('Output selling rate 1',{exact:true}).fill('5');
- assert.equal(await page.getByText('Arrow keys navigate cells; Ctrl+Enter saves.',{exact:false}).count(),0);
- const cells=await page.locator('.conversion-items-grid tbody tr:first-child td').evaluateAll(cells=>cells.map(cell=>({padding:getComputedStyle(cell).padding,border:getComputedStyle(cell).borderLeftWidth,control:cell.querySelector('input,select')})).map(({control,...cell})=>({...cell,...(control?{controlBorder:getComputedStyle(control).borderTopWidth,controlRadius:getComputedStyle(control).borderRadius}:{})})));
- assert.ok(cells.filter(cell=>cell.controlBorder!==undefined).every(cell=>cell.padding==='0px'&&cell.border==='1px'&&cell.controlBorder==='0px'&&cell.controlRadius==='0px'),'conversion controls must meet their shared cell borders without gutters: '+JSON.stringify(cells));
- await page.screenshot({path:join(out,'conversion-grid.png'),fullPage:true});
- await page.getByRole('button',{name:'Post conversion',exact:true}).click();
- await page.waitForFunction(()=>window.actionLog.some(action=>action.name==='createStockConversion'));
- const conversion=await page.evaluate(()=>window.actionLog.findLast(action=>action.name==='createStockConversion').args[0]);
- assert.equal(conversion.channelId,'new-channel');assert.equal(conversion.inputs[0].quantity,1);assert.equal(conversion.outputs[0].quantity,50);assert.equal(conversion.outputs[0].salesRate,5);assert.equal(conversion.outputs[0].costShare,100);
- // The isolated action returns success without the production queue's recovery handoff.
- await page.evaluate(()=>window.clearConversionRecovery());
- await page.getByRole('button',{name:'New conversion',exact:true}).click();
- await page.getByLabel('Recent conversions').selectOption('0');
- assert.equal(await page.getByLabel('Input quantity 1',{exact:true}).inputValue(),'1');
- assert.equal(await page.getByLabel('Output quantity 1',{exact:true}).inputValue(),'50');
- assert.equal(await page.getByLabel('Input product 2',{exact:true}).inputValue(),'','a trailing input row remains available');
- assert.equal(await page.getByLabel('New product name 2',{exact:true}).inputValue(),'','a trailing output row remains available');
- await page.getByLabel('Input quantity 1',{exact:true}).focus();await page.keyboard.press('ArrowDown');assert.equal(await page.getByLabel('Input quantity 2',{exact:true}).evaluate(input=>input===document.activeElement),true);
- // Old recovered forms included an untouched output with a default 100% share.
- await page.evaluate(()=>window.showInvoices());await page.evaluate(()=>window.clearConversionRecovery());await page.evaluate(()=>window.seedLegacyConversion());await page.evaluate(()=>window.showConversion());
- await page.getByRole('button',{name:'New conversion',exact:true}).click();await page.getByRole('button',{name:'Restore edit',exact:true}).click();
- assert.equal(await page.getByLabel('New product name 1',{exact:true}).inputValue(),'Nail packets');
- await page.getByRole('button',{name:'Post conversion',exact:true}).click();
- await page.waitForFunction(()=>window.actionLog.filter(action=>action.name==='createStockConversion').length===2);
- assert.equal(await page.evaluate(()=>window.actionLog.findLast(action=>action.name==='createStockConversion').args[0].outputs.length),1,'a recovered spare row must not create an invalid output');
+ await checkConversions(page);
  await page.evaluate(()=>window.showFractions());await page.getByText('Bolt 1½×⅝',{exact:true}).waitFor();
  const fractions=await page.locator('.product-fraction').first().evaluate(span=>({font:getComputedStyle(span).fontFamily,parentFont:getComputedStyle(span.parentElement).fontFamily,size:parseFloat(getComputedStyle(span).fontSize),parentSize:parseFloat(getComputedStyle(span.parentElement).fontSize)}));assert.equal(fractions.font,fractions.parentFont);assert.ok(fractions.size>=fractions.parentSize,'fraction glyphs must be readable at normal font size');
  await page.evaluate(()=>window.showSheet());await page.getByLabel('Product name: Bolt',{exact:true}).waitFor();assert.equal(await page.getByRole('dialog').count(),0,'stock editing stays directly in the table');
@@ -267,4 +288,5 @@ try{
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({sale_flow:'passed',channel_selection:'passed',role_levels:'passed',global_widths:'passed',responsive_ratios:'passed',fixed_gutters:'passed',narrow_scrolling:'passed',empty_table_transition:'passed',sort_priorities:'passed',return_modes:'passed',stock_conversion:'passed',historical_profit:'passed',channel_ledgers:'passed',ledger_rows:225,A4_pages:ledger.pages,png_pages:png.pages,pdf:'passed',artifacts:out}));
  }
+}
 }catch(error){console.error(JSON.stringify({browserErrors:errors,state:await page.evaluate(()=>({actions:window.actionLog,invalid:Array.from(document.querySelectorAll(':invalid')).map(node=>({tag:node.tagName,name:node.name,message:node.validationMessage})),alerts:Array.from(document.querySelectorAll('[role=alert]')).map(node=>node.textContent)}))}));await page.screenshot({path:join(out,'failure.png'),fullPage:true});throw error;}finally{await browser.close();server.close()}

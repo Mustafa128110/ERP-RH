@@ -3,8 +3,9 @@ import {randomUUID} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {sql} from "drizzle-orm";
 import {db} from "@/lib/db";
-import {items,units,documents,documentLines,inventoryTransactions,documentTypes,settings} from "@/lib/db/schema";
+import {items,units,documents,documentLines,inventoryTransactions,documentTypes,settings,locations} from "@/lib/db/schema";
 import {postStockConversion} from "./stock-conversion";
+import {saveStockConversionFormulas} from "./stock-conversion-formulas";
 import {fifoValuations} from "./stock-cost";
 import {queryItemOptions} from "./item-options";
 import {queryProductRates} from "./products";
@@ -69,6 +70,28 @@ async function main(){const rollback=new Error("rollback conversion fixtures");t
  const repeatedId=randomUUID();
  await postStockConversion(tx,{...shared,operationId:repeatedId,inputs:[{itemId:sack,unitId:sackUnit,quantity:1}],outputs:[{itemId:packet,unitId:packetUnit,quantity:50,salesRate:7,costShare:100}]});
  await assert.rejects(()=>tx.transaction(nested=>postStockConversion(nested,{...shared,operationId:repeatedId,inputs:[{itemId:sack,unitId:sackUnit,quantity:1}],outputs:[{itemId:packet,unitId:packetUnit,quantity:50,salesRate:7,costShare:100}]})),/already/);
+ const destinationId=randomUUID();
+ await tx.insert(locations).values({id:destinationId,code:`QA-${token.slice(0,20)}`,name:`QA destination ${token}`,locationType:"warehouse"});
+ const formulaInput={companyId:company.id,channelId:"counter",userId:user.id,documentTypeId:conversionType.id,series:conversionType.series,operationId:randomUUID(),formulas:[
+  {inputs:[{itemId:sack,unitId:sackUnit,quantity:1}],outputs:[{itemId:"",newName:`QA formula product ${token}`,unitId:packetUnit,quantity:50,salesRate:5,costShare:100}]},
+  {inputs:[{itemId:sack,unitId:sackUnit,quantity:2},{itemId:packet,unitId:packetUnit,quantity:10}],outputs:[{itemId:box,unitId:packetUnit,quantity:20,salesRate:8,costShare:100}]},
+ ]};
+ const [beforeFormulas]=await tx.execute(sql`SELECT count(*)::int AS count FROM inventory_transactions`);
+ const saved=await saveStockConversionFormulas(tx,formulaInput);
+ assert.equal(saved.ids.length,2);assert.equal(saved.productsCreated,1);
+ assert.deepEqual((await tx.execute(sql`SELECT count(*)::int AS count FROM inventory_transactions`))[0],beforeFormulas,"saving multiple formulas never moves inventory");
+ const savedLines=await tx.execute<{itemId:string;quantity:string;movement:number}>(sql`SELECT item_id AS "itemId",quantity::text AS quantity,stock_movement AS movement FROM document_lines WHERE document_id=${saved.ids[0]}::uuid ORDER BY line_no`);
+ const formulaProduct=savedLines[1].itemId;
+ assert.equal(savedLines[1].movement,1);assert.equal(Number(savedLines[1].quantity),50);
+ const converted=await postStockConversion(tx,{...shared,operationId:randomUUID(),formulaId:saved.ids[0],destinationLocationId:destinationId,inputs:[{itemId:sack,unitId:sackUnit,quantity:2}],outputs:[{itemId:formulaProduct,unitId:packetUnit,quantity:100,salesRate:5,costShare:100}]});
+ const places=await tx.execute<{locationId:string;movement:number;quantity:number}>(sql`SELECT dl.location_id AS "locationId",it.movement,it.base_quantity::float8 AS quantity FROM document_lines dl JOIN inventory_transactions it ON it.document_line_id=dl.id WHERE dl.document_id=${converted.id}::uuid ORDER BY dl.line_no`);
+ assert.deepEqual([...places],[{locationId:location.id,movement:-1,quantity:2},{locationId:destinationId,movement:1,quantity:100}],"conversion consumes at the source and produces at the destination");
+ const [formulaRevision]=await tx.execute<{revision:string}>(sql`SELECT xmin::text AS revision FROM documents WHERE id=${saved.ids[0]}::uuid`);
+ await saveStockConversionFormulas(tx,{...formulaInput,operationId:randomUUID(),_revision:formulaRevision.revision,formulas:[{inputs:[{itemId:sack,unitId:sackUnit,quantity:1}],outputs:[{itemId:formulaProduct,unitId:packetUnit,quantity:25,salesRate:7,costShare:100}]}]},saved.ids[0]);
+ assert.deepEqual([...(await tx.execute(sql`SELECT dl.location_id AS "locationId",it.movement,it.base_quantity::float8 AS quantity FROM document_lines dl JOIN inventory_transactions it ON it.document_line_id=dl.id WHERE dl.document_id=${converted.id}::uuid ORDER BY dl.line_no`))],[...places],"formula edits leave already-posted conversions unchanged");
+ assert.equal((await tx.execute<{id:string}>(sql`SELECT source_document_id AS id FROM documents WHERE id=${converted.id}::uuid`))[0].id,saved.ids[0]);
+ await assert.rejects(()=>tx.transaction(nested=>saveStockConversionFormulas(nested,{...formulaInput,operationId:randomUUID(),_revision:"0",formulas:[formulaInput.formulas[0]]},saved.ids[0])),/changed/);
+ await assert.rejects(()=>tx.transaction(nested=>saveStockConversionFormulas(nested,formulaInput)),/already/);
  throw rollback;
  });}catch(error){if(error!==rollback)throw error;}console.log("stock conversion FIFO, new-item rates, multi-input/output conservation and rollback checks passed (rolled back)");}
 main().finally(()=>db.$client.end()).catch(error=>{console.error(error);process.exitCode=1;});

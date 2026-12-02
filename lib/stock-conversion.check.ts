@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import {conversionCostShares,validateConversion,conversionLines,blankConversionLine,restoredConversionShares} from "./stock-conversion";
+import {correctionRead} from "./correction-read";
+import type {SavedCommand} from "./command-protocol";
+import {conversionCostShares,validateConversion,conversionLines,blankConversionLine,restoredConversionShares,scaleConversion} from "./stock-conversion";
 assert.deepEqual(restoredConversionShares([{costShare:"60",cost:"0"},{costShare:"40",cost:"0"}]),[60,40],"zero-value recipes retain their exact percentages");
 assert.deepEqual(restoredConversionShares([{costShare:null,cost:"0"},{costShare:null,cost:"0"}]),[50,50]);
 const legacyShares=restoredConversionShares([{costShare:null,cost:"0.01"},{costShare:null,cost:"0"}]);
@@ -29,4 +31,16 @@ assert.throws(()=>validateConversion([input],[{...output,unitId:""}]),/Output ro
 assert.throws(()=>validateConversion([input],[{...output,salesRate:-1}]),/Output row 1: selling rate/);
 const malformed=conversionLines([input],JSON.parse(JSON.stringify([{...output,salesRate:true}])));
 assert.throws(()=>validateConversion(malformed.inputs,malformed.outputs),/selling rate/);
-console.log("stock conversion validation and conserved cost allocation checks passed");
+const recipe={inputs:[input,{...input,itemId:"second-input",quantity:2}],outputs:[{...output,quantity:30,costShare:60},{...output,itemId:"box",quantity:20,costShare:40}]};
+const scaled=scaleConversion(recipe,1,6);
+assert.deepEqual(scaled.inputs.map(row=>row.quantity),[3,6],"changing either input scales every consumed product");
+assert.deepEqual(scaled.outputs.map(row=>row.quantity),[90,60],"all produced quantities retain their formula ratios");
+assert.deepEqual(scaled.outputs.map(row=>row.costShare),[60,40]);
+assert.equal(recipe.inputs[0].quantity,1,"scaling never mutates the saved formula");
+assert.equal(scaleConversion({inputs:[input],outputs:[output]},0,0.333).outputs[0].quantity,16.65);
+for(const quantity of [0,-1,Number.NaN,Number.POSITIVE_INFINITY])assert.throws(()=>scaleConversion(recipe,0,quantity),/consumed quantity/);
+assert.throws(()=>scaleConversion(recipe,99,1),/consumed quantity/);
+assert.throws(()=>scaleConversion(recipe,0,0.000001),/greater than zero|positive quantity/);
+const savedEdit={action:"stock-conversions.updateStockConversionFormula",revisions:{"documents:formula-id":"1"}} as unknown as SavedCommand;
+assert.deepEqual(correctionRead(savedEdit),{action:"stock-conversions.getStockConversionFormula",args:["formula-id"]},"a queued formula correction reloads its formula, rather than looking for a posted conversion");
+console.log("stock conversion validation, formula scaling and conserved cost allocation checks passed");

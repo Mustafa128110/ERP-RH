@@ -33,7 +33,7 @@ async function inputCosts(tx:Tx,locationId:string|null,requests:{itemId:string;q
   FROM requested r JOIN balances b ON b.position=r.position JOIN incoming a ON a.position=r.position LEFT JOIN layers l ON l.position=r.position GROUP BY r.position,b.available,r.quantity,a.average_cost)
  SELECT position,available::text,cost::text,sum(cost) OVER()::text AS "totalCost" FROM priced ORDER BY position`)];
 }
-export type ConversionPost={companyId:string;channelId:string;locationId:string|null;documentDate:string;note:string;inputs:ConversionInput[];outputs:ConversionOutput[];operationId:string;_revision?:string;userId:string;documentTypeId:typeof documentTypes.$inferSelect.id;series:typeof documentTypes.$inferSelect.series};
+export type ConversionPost={companyId:string;channelId:string;locationId:string|null;destinationLocationId?:string|null;formulaId?:string;documentDate:string;note:string;inputs:ConversionInput[];outputs:ConversionOutput[];operationId:string;_revision?:string;userId:string;documentTypeId:typeof documentTypes.$inferSelect.id;series:typeof documentTypes.$inferSelect.series};
 export async function postStockConversion(tx:Tx,input:ConversionPost,editId?:string){
  input={...input,...conversionLines(input.inputs,input.outputs)};
  validateConversion(input.inputs,input.outputs);
@@ -68,11 +68,11 @@ export async function postStockConversion(tx:Tx,input:ConversionPost,editId?:str
  const number=editing?.number??await nextDocumentNumber(input.series,tx),documentId=editing?.id??randomUUID();
  if(editing)await tx.update(documents).set({saleType:input.channelId,documentDate:input.documentDate,reason:input.note||"Stock conversion",updatedAt:new Date()}).where(eq(documents.id,documentId));
  else{
-  await tx.insert(documents).values({id:documentId,companyId:input.companyId,saleType:input.channelId,documentTypeId:input.documentTypeId,number,status:"posted",documentDate:input.documentDate,reason:input.note||"Stock conversion",createdAt:sql`clock_timestamp()`,createdBy:input.userId});
+  await tx.insert(documents).values({id:documentId,companyId:input.companyId,saleType:input.channelId,documentTypeId:input.documentTypeId,number,status:"posted",sourceDocumentId:input.formulaId,documentDate:input.documentDate,reason:input.note||"Stock conversion",createdAt:sql`clock_timestamp()`,createdBy:input.userId});
   await tx.insert(documentNumberLedger).values({companyId:input.companyId,documentTypeId:input.documentTypeId,number,documentId});
  }
  const lines=[...input.inputs.map((row,index)=>({id:randomUUID(),itemId:row.itemId,unitId:row.unitId,quantity:row.quantity,baseQuantity:inputQuantities[index],cost:Number(priced[index].cost),movement:-1 as const,salesRate:0,costShare:null})),...outputs.map((row,index)=>({id:randomUUID(),itemId:row.itemId,unitId:row.unitId,quantity:row.quantity,baseQuantity:outputQuantities[index],cost:costs[index],movement:1 as const,salesRate:row.salesRate,costShare:String(row.costShare)}))];
- await tx.insert(documentLines).values(lines.map((row,index)=>({id:row.id,companyId:input.companyId,documentId,lineNo:index+1,itemId:row.itemId,unitId:row.unitId,locationId:input.locationId,quantity:String(row.quantity),baseQuantity:String(row.baseQuantity),unitPrice:String(row.salesRate),unitCost:String(row.cost/row.quantity),lineTotal:"0",stockMovement:row.movement,conversionCostShare:row.costShare})));
+ await tx.insert(documentLines).values(lines.map((row,index)=>({id:row.id,companyId:input.companyId,documentId,lineNo:index+1,itemId:row.itemId,unitId:row.unitId,locationId:row.movement===-1?input.locationId:input.destinationLocationId===undefined?input.locationId:input.destinationLocationId,quantity:String(row.quantity),baseQuantity:String(row.baseQuantity),unitPrice:String(row.salesRate),unitCost:String(row.cost/row.quantity),lineTotal:"0",stockMovement:row.movement,conversionCostShare:row.costShare})));
  await tx.insert(inventoryTransactions).values(lines.map(row=>({companyId:input.companyId,documentLineId:row.id,movement:row.movement,quantity:String(row.quantity),baseQuantity:String(row.baseQuantity),unitCost:String(row.cost/row.baseQuantity),totalCost:row.cost.toFixed(2),createdAt:editing?.createdAt??sql`clock_timestamp()`})));
  return {id:documentId,number,totalCost,productsCreated:newProducts.map(({id,name,sku})=>({id,name,sku}))};
 }

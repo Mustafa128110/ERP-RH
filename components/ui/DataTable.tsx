@@ -17,6 +17,8 @@ import { useTableColumnLayout } from "./useTableColumnLayout";
 import { useHistory } from "./HistoryProvider";
 import {columnContentKind} from "@/lib/column-widths";
 import {WorkspaceControls} from "@/components/layout/TableWorkspace";
+import {useEditableTableGrid} from "./useEditableTableGrid";
+import type {TableCellChange} from "@/lib/table-grid";
 
 // Every list gets a row number in front, so a row can be pointed at out loud
 // ("line 14") without reading its contents back. It's synthesised rather than a
@@ -24,6 +26,8 @@ import {WorkspaceControls} from "@/components/layout/TableWorkspace";
 const SNO_KEY = "__sno";
 const snoColumn: ColumnDef = { key: SNO_KEY, label: "#", align: "right" };
 const SELECT_COL_WIDTH = 48;
+const searchTextByRow = new WeakMap<Row,string>();
+const noEditableColumns:readonly string[]=[];
 
 function getColPadding(col: ColumnDef): React.CSSProperties {
   const style: React.CSSProperties = {};
@@ -51,6 +55,7 @@ const HIDDEN_KEYS = new Set([
 // What a row matches against: every value on it that a human could read. Built
 // once per row per render of the list, not once per keystroke per row.
 function haystack(row: Row): string {
+  const cached=searchTextByRow.get(row);if(cached!==undefined)return cached;
   let text = "";
   for (const key in row) {
     if (HIDDEN_KEYS.has(key)) continue;
@@ -58,7 +63,7 @@ function haystack(row: Row): string {
     if (value === null || typeof value === "boolean") continue;
     text += `${String(value).toLowerCase()}\u001f`;
   }
-  return text;
+  searchTextByRow.set(row,text);return text;
 }
 
 // The table is a client component so one keyboard model serves every list:
@@ -95,12 +100,16 @@ export function DataTable({
   rowTone,
   editable = false,
   onSave,
+  onCellChanges,
+  editableColumnKeys = noEditableColumns,
 }: {
   columns: ColumnDef[];
   history?: boolean;
   rowTone?: (row:Row)=>"negative"|"low"|undefined;
   editable?: boolean;
   onSave?:()=>void;
+  onCellChanges?:(changes:TableCellChange[])=>void;
+  editableColumnKeys?:readonly string[];
   rows: Row[];
   idKey: string;
   // Row link target: `${hrefBase}/${row[idKey]}`.
@@ -201,7 +210,8 @@ export function DataTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, index, query, sorts, remote]);
 
-  const virtualized = !editable && visible.length > 150 && !showAllRows && !printing;
+  const fastScrollAvailable=(!editable || Boolean(onCellChanges)) && visible.length > (editable?40:150);
+  const virtualized = fastScrollAvailable && !showAllRows && !printing;
   // Search, selection and keyboard navigation still use the full filtered set.
   // Scrolling mounts every row when reached; no records are truncated.
   // This component explicitly opts out of compiler memoization above.
@@ -221,6 +231,7 @@ export function DataTable({
   const rendered = virtualized ? virtualRows.map(item => ({ row: visible[item.index], rowIndex: item.index })) : visible.map((row, rowIndex) => ({ row, rowIndex }));
   const paddingTop = virtualized ? virtualRows[0]?.start ?? 0 : 0;
   const paddingBottom = virtualized ? Math.max(0, virtualizer.getTotalSize() - (virtualRows.at(-1)?.end ?? 0)) : 0;
+  const editableGrid=useEditableTableGrid({rows:visible,columns:allColumns,idKey,editableKeys:editableColumnKeys,onChange:onCellChanges,body:bodyRef,scrollToRow:index=>virtualizer.scrollToIndex(index,{align:"auto"}),onSave,scope:`${query}:${JSON.stringify(sorts)}`});
   useEffect(() => {
     const before = () => flushSync(() => setPrinting(true));
     const after = () => setPrinting(false);
@@ -488,14 +499,14 @@ export function DataTable({
   }
 
 
-  const showTableControls = Boolean(search) || (!editable && visible.length > 150);
+  const showTableControls = Boolean(search) || fastScrollAvailable;
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
       {showTableControls && (
         <WorkspaceControls label="Table controls" mobileRail className="flex flex-wrap items-center justify-between gap-2">
           {search}
-          {!editable && visible.length > 150 && <div className="flex shrink-0 items-center justify-between gap-3 text-xs text-steel print:hidden"><span>{visible.length.toLocaleString()} records</span><button type="button" className="text-navy-800 hover:underline" onClick={() => setShowAllRows(value => !value)}>{showAllRows ? "Use fast scrolling" : "Show all rows at once"}</button></div>}
+          {fastScrollAvailable && <div className="flex shrink-0 items-center justify-between gap-3 text-xs text-steel print:hidden"><span>{visible.length.toLocaleString()} records</span><button type="button" className="text-navy-800 hover:underline" onClick={() => setShowAllRows(value => !value)}>{showAllRows ? "Use fast scrolling" : "Show all rows at once"}</button></div>}
         </WorkspaceControls>
       )}
       {/* tabIndex makes the list itself focusable, which is what gives the arrow
@@ -576,7 +587,7 @@ export function DataTable({
                 })}
               </tr>
             </thead>
-            <tbody ref={bodyRef} data-editable-grid={editable || undefined} {...(editable?gridSelectionProps:{})} onKeyDown={editable?event=>gridKeyDown(event,bodyRef,onSave):undefined}>
+            <tbody ref={bodyRef} data-editable-grid={editable || undefined} {...(editable?(onCellChanges?editableGrid:{...gridSelectionProps,onKeyDown:(event:React.KeyboardEvent<HTMLTableSectionElement>)=>gridKeyDown(event,bodyRef,onSave)}):{})}>
               {paddingTop > 0 && <tr data-virtual-spacer aria-hidden="true"><td colSpan={allColumns.length + (selectable ? 1 : 0)} style={{ height: paddingTop }} /></tr>}
               {rendered.map(({ row, rowIndex }) => {
                 const id = String(row[idKey]);

@@ -384,14 +384,14 @@ export async function getOfflineReadinessData() {
 
 // Shared stock-document options; transfers and adjustments use the same catalogue
 // and warehouse boundary rather than maintaining separate copies.
-export async function getStockFormOptions() {
+export async function getStockFormOptions(includeSku = true) {
   const [companyRows, itemRows, unitRows, locationRows, session] = await Promise.all([
     getCompanies(), getItemOptions(), getUnits(), getLocations(), getSession(),
   ]);
   const visibleLocations = session?.warehouseIds.length ? locationRows.filter((location) => session.warehouseIds.includes(location.id)) : locationRows;
   return {
     companyOptions: companyRows.map((company) => ({ id: company.id, name: company.name })),
-    itemOptions: itemRows.map((item) => ({ id: item.id, name: `${item.name} (${item.sku})`, companyId: item.companyId, baseUnitId: item.baseUnitId, salesRate: item.salesRate })),
+    itemOptions: itemRows.map((item) => ({ id: item.id, name: includeSku ? `${item.name} (${item.sku})` : item.name, companyId: item.companyId, baseUnitId: item.baseUnitId, salesRate: item.salesRate })),
     unitOptions: unitRows.map((unit) => ({ id: unit.id, name: unitPickerLabel(unit) })),
     canUseUnassigned: !session?.warehouseIds.length,
     locationOptions: visibleLocations.map((location) => ({ id: location.id, name: location.name })),

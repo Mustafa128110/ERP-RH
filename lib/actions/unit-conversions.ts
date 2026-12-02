@@ -11,8 +11,7 @@ import { companyInPermissionScope } from "@/lib/auth/scope";
 import { guard, type ActionResult } from "@/lib/actions/guard";
 import { recordAudit } from "@/lib/actions/audit";
 import { CACHE, invalidateLookups, invalidateReads, READ_DOMAIN } from "@/lib/queries/lookups";
-import { assertConsistentRuleGraphs, rebuildItemBaseQuantities } from "@/lib/queries/unit-conversion";
-import { expandUnitConversionOptions } from "@/lib/unit-conversion";
+import { assertConsistentRuleGraphs, rebuildItemBaseQuantities, effectiveRuleItemIds, removeUnitConversionRule } from "@/lib/queries/unit-conversion";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type RuleValues = { name: string; fromUnitId: string; toUnitId: string; multiplier: string };
@@ -57,21 +56,6 @@ async function scopedRule(id: string, action: "view" | "create" | "edit" | "dele
 
 
 
-// A rule can affect products without being assigned to them directly. For
-// example, changing the shared dozen-to-piece rule changes every product whose
-// assigned packing hierarchy reaches Dozen. Capture those products before a
-// rule is edited/deleted so their persisted base quantities are rebuilt too.
-async function effectiveRuleItemIds(tx: Tx, ruleId: string) {
-  const [assignments, rules] = await Promise.all([
-    tx
-      .select({ ruleId: unitConversions.id, itemId: itemUnitConversionRules.itemId, fromUnitId: unitConversions.fromUnitId, toUnitId: unitConversions.toUnitId, multiplier: unitConversions.multiplier })
-      .from(itemUnitConversionRules)
-      .innerJoin(unitConversions, eq(unitConversions.id, itemUnitConversionRules.ruleId)),
-    tx.select({ ruleId: unitConversions.id, fromUnitId: unitConversions.fromUnitId, toUnitId: unitConversions.toUnitId, multiplier: unitConversions.multiplier }).from(unitConversions),
-  ]);
-  return [...new Set(expandUnitConversionOptions(assignments, rules).filter((row) => row.ruleId === ruleId).map((row) => row.itemId))];
-}
-
 async function ruleItemIds(tx: Tx, ruleId: string) {
   const rows = await tx.select({ itemId: itemUnitConversionRules.itemId }).from(itemUnitConversionRules).where(eq(itemUnitConversionRules.ruleId, ruleId));
   return rows.map((row) => row.itemId);
@@ -81,6 +65,7 @@ async function invalidateUnitRuleViews() {
   await invalidateLookups(CACHE.items);
   await invalidateReads(READ_DOMAIN.products, READ_DOMAIN.sales, READ_DOMAIN.purchases, READ_DOMAIN.stock);
   revalidatePath("/inventory/unit-conversions");
+  revalidatePath("/inventory/units");
   revalidatePath("/inventory/products");
   revalidatePath("/inventory/stock");
   revalidatePath("/sales");
@@ -215,11 +200,7 @@ export async function deleteUnitConversion(_prevState: ActionResult | undefined,
     const { rule } = await scopedRule(id, "delete");
     if (!rule) return { error: "Unit rule not found." };
     let affected: string[] = [];
-    await db.transaction(async (tx) => {
-      affected = await effectiveRuleItemIds(tx, id);
-      await tx.delete(unitConversions).where(eq(unitConversions.id, id));
-      await rebuildItemBaseQuantities(tx, affected);
-    });
+    affected = await db.transaction(tx => removeUnitConversionRule(tx,id));
     await invalidateUnitRuleViews();
     await recordAudit({ action: "delete", entity: "unit rule", entityId: id, summary: rule.name, detail: `${affected.length} product assignment(s) removed` });
     return { success: true };

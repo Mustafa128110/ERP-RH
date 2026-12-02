@@ -1,7 +1,19 @@
 import {OperationError} from "./operation-errors";
 export type ConversionInput = {itemId:string;unitId:string;quantity:number};
 export type ConversionOutput = {itemId:string;newName?:string;unitId:string;quantity:number;salesRate:number;costShare:number};
-export type StockConversionValues={companyId:string;channelId:string;locationId:string|null;documentDate:string;note?:string;inputs:ConversionInput[];outputs:ConversionOutput[]};
+export type ConversionFormula={inputs:ConversionInput[];outputs:ConversionOutput[]};
+export type StockConversionValues=ConversionFormula&{companyId:string;channelId:string;locationId:string|null;destinationLocationId?:string|null;formulaId?:string;documentDate:string;note?:string};
+export type ConversionFormulaValues={companyId:string;channelId:string;formulas:ConversionFormula[];operationId:string;_revision?:string};
+
+// A consumed quantity scales the whole formula, including every other input.
+export function scaleConversion(formula:ConversionFormula,inputIndex:number,quantity:number):ConversionFormula{
+ const base=formula.inputs[inputIndex]?.quantity;
+ if(!base||!Number.isFinite(quantity)||quantity<=0)throw new OperationError("Enter a consumed quantity greater than zero.");
+ const factor=quantity/base;
+ const scaled={inputs:formula.inputs.map(row=>({...row,quantity:Math.round(row.quantity*factor*1000)/1000})),outputs:formula.outputs.map(row=>({...row,quantity:Math.round(row.quantity*factor*1000)/1000}))};
+ validateConversion(scaled.inputs,scaled.outputs);
+ return scaled;
+}
 // Older documents have costs but no recipe percentages. Reconstruct a usable
 // allocation from those costs; keep zero-cost outputs positive and distribute
 // a completely unpriced conversion equally. New recipes retain exact shares.

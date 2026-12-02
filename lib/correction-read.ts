@@ -11,6 +11,7 @@ export function correctionRead(entry:SavedCommand):{action:string;args:unknown[]
  const domain=entry.action.split(".")[0],table=tableForCommand(entry.action);
  const ids=Object.keys(entry.revisions??{}).filter(key=>key.startsWith(`${table}:`)).map(key=>key.slice(table!.length+1));
  if(!ids.length)return null;
+ if(entry.action==="stock-conversions.updateStockConversionFormula")return {action:"stock-conversions.getStockConversionFormula",args:[ids[0]]};
  if(getters[domain])return {action:`${domain}.${getters[domain]}`,args:[domain==="products"||domain==="contacts"?ids:ids[0]]};
  const name=domain==="accounts"?(table==="bank_accounts"?"listBankAccounts":table==="cash_accounts"?"listCashAccounts":"listCheques"):lists[domain];
  return name?{action:`${domain}.${name}`,args:[]}:null;

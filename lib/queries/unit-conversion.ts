@@ -75,6 +75,26 @@ export type QuantityToConvert = {
 // documents keep the stricter policy where a known base unit is disconnected.
 export type MissingConversionPolicy = "throw" | "assume-base";
 
+// Include products inheriting a downstream rule as well as direct assignments.
+export async function effectiveRuleItemIds(tx:Tx,ruleId:string){
+ const [assignments,rules]=await Promise.all([
+  tx.select({ruleId:unitConversions.id,itemId:itemUnitConversionRules.itemId,fromUnitId:unitConversions.fromUnitId,toUnitId:unitConversions.toUnitId,multiplier:unitConversions.multiplier}).from(itemUnitConversionRules).innerJoin(unitConversions,eq(unitConversions.id,itemUnitConversionRules.ruleId)),
+  tx.select({ruleId:unitConversions.id,fromUnitId:unitConversions.fromUnitId,toUnitId:unitConversions.toUnitId,multiplier:unitConversions.multiplier}).from(unitConversions),
+ ]);
+ return [...new Set(expandUnitConversionOptions(assignments,rules).filter(row=>row.ruleId===ruleId).map(row=>row.itemId))];
+}
+
+export async function removeUnitConversionRule(tx:Tx,ruleId:string){
+ const affected=await effectiveRuleItemIds(tx,ruleId);
+ // Detach every product explicitly before deleting the definition. This also
+ // advances the products' edit versions, so an older stock draft cannot silently
+ // put the deleted assignment back.
+ await tx.delete(itemUnitConversionRules).where(eq(itemUnitConversionRules.ruleId,ruleId));
+ await tx.delete(unitConversions).where(eq(unitConversions.id,ruleId));
+ await rebuildItemBaseQuantities(tx,affected);
+ return affected;
+}
+
 // Resolves a whole document from one snapshot of product bases and that
 // product's rule graph. No unit is assigned as a side effect: base_unit_id is a
 // deliberate product setting, never an accidental consequence of the first
