@@ -1,0 +1,5544 @@
+{
+  "accounts.updateBankAccount": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "accountId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "bankName",
+      "branchName",
+      "accountTitle",
+      "accountNumber",
+      "iban",
+      "openingBalance",
+      "currentBalance",
+      "isDefault",
+      "isActive",
+      "accountId",
+      "name",
+      "bankAccountId",
+      "contactId",
+      "chequeNumber",
+      "chequeDate",
+      "amount",
+      "chequeType",
+      "status",
+      "issuedByCompany",
+      "remarks",
+      "chequeId"
+    ]
+  },
+  "accounts.deleteBankAccount": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "bankName",
+      "branchName",
+      "accountTitle",
+      "accountNumber",
+      "iban",
+      "openingBalance",
+      "currentBalance",
+      "isDefault",
+      "isActive",
+      "accountId",
+      "name",
+      "bankAccountId",
+      "contactId",
+      "chequeNumber",
+      "chequeDate",
+      "amount",
+      "chequeType",
+      "status",
+      "issuedByCompany",
+      "remarks",
+      "chequeId"
+    ]
+  },
+  "accounts.createBankAccountsBatch": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "rows",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "companyId": {
+                "type": "string"
+              },
+              "bankName": {
+                "type": "string"
+              },
+              "branchName": {
+                "type": "string"
+              },
+              "accountTitle": {
+                "type": "string"
+              },
+              "accountNumber": {
+                "type": "string"
+              },
+              "iban": {
+                "type": "string"
+              },
+              "openingBalance": {
+                "type": "string"
+              },
+              "isDefault": {
+                "type": "boolean"
+              },
+              "isActive": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "companyId",
+              "bankName",
+              "branchName",
+              "accountTitle",
+              "accountNumber",
+              "iban",
+              "openingBalance",
+              "isDefault",
+              "isActive"
+            ]
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "bankName",
+      "branchName",
+      "accountTitle",
+      "accountNumber",
+      "iban",
+      "openingBalance",
+      "currentBalance",
+      "isDefault",
+      "isActive",
+      "accountId",
+      "name",
+      "bankAccountId",
+      "contactId",
+      "chequeNumber",
+      "chequeDate",
+      "amount",
+      "chequeType",
+      "status",
+      "issuedByCompany",
+      "remarks",
+      "chequeId"
+    ]
+  },
+  "accounts.updateCashAccount": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "accountId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "bankName",
+      "branchName",
+      "accountTitle",
+      "accountNumber",
+      "iban",
+      "openingBalance",
+      "currentBalance",
+      "isDefault",
+      "isActive",
+      "accountId",
+      "name",
+      "bankAccountId",
+      "contactId",
+      "chequeNumber",
+      "chequeDate",
+      "amount",
+      "chequeType",
+      "status",
+      "issuedByCompany",
+      "remarks",
+      "chequeId"
+    ]
+  },
+  "accounts.deleteCashAccount": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "bankName",
+      "branchName",
+      "accountTitle",
+      "accountNumber",
+      "iban",
+      "openingBalance",
+      "currentBalance",
+      "isDefault",
+      "isActive",
+      "accountId",
+      "name",
+      "bankAccountId",
+      "contactId",
+      "chequeNumber",
+      "chequeDate",
+      "amount",
+      "chequeType",
+      "status",
+      "issuedByCompany",
+      "remarks",
+      "chequeId"
+    ]
+  },
+  "accounts.createCashAccountsBatch": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "rows",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "companyId": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "openingBalance": {
+                "type": "string"
+              },
+              "isDefault": {
+                "type": "boolean"
+              },
+              "isActive": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "companyId",
+              "name",
+              "openingBalance",
+              "isDefault",
+              "isActive"
+            ]
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "bankName",
+      "branchName",
+      "accountTitle",
+      "accountNumber",
+      "iban",
+      "openingBalance",
+      "currentBalance",
+      "isDefault",
+      "isActive",
+      "accountId",
+      "name",
+      "bankAccountId",
+      "contactId",
+      "chequeNumber",
+      "chequeDate",
+      "amount",
+      "chequeType",
+      "status",
+      "issuedByCompany",
+      "remarks",
+      "chequeId"
+    ]
+  },
+  "accounts.createCheque": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "bankName",
+      "branchName",
+      "accountTitle",
+      "accountNumber",
+      "iban",
+      "openingBalance",
+      "currentBalance",
+      "isDefault",
+      "isActive",
+      "accountId",
+      "name",
+      "bankAccountId",
+      "contactId",
+      "chequeNumber",
+      "chequeDate",
+      "amount",
+      "chequeType",
+      "status",
+      "issuedByCompany",
+      "remarks",
+      "chequeId"
+    ]
+  },
+  "accounts.createChequesBatch": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "rows",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "companyId": {
+                "type": "string"
+              },
+              "bankAccountId": {
+                "type": "string"
+              },
+              "contactId": {
+                "type": "string"
+              },
+              "contactName": {
+                "type": "string"
+              },
+              "chequeNumber": {
+                "type": "string"
+              },
+              "chequeDate": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "string"
+              },
+              "chequeType": {
+                "type": "string",
+                "enum": [
+                  "ACCOUNT_PAYEE",
+                  "BEARER",
+                  "CROSS",
+                  "OPEN",
+                  "POST_DATED"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "RECEIVED",
+                  "ISSUED",
+                  "IN_HAND",
+                  "DEPOSITED",
+                  "CLEARED",
+                  "RETURNED",
+                  "CANCELLED",
+                  "VOID"
+                ]
+              },
+              "issuedByCompany": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "companyId",
+              "bankAccountId",
+              "contactId",
+              "contactName",
+              "chequeNumber",
+              "chequeDate",
+              "amount",
+              "chequeType",
+              "status",
+              "issuedByCompany"
+            ]
+          }
+        }
+      },
+      {
+        "name": "operationId",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "bankName",
+      "branchName",
+      "accountTitle",
+      "accountNumber",
+      "iban",
+      "openingBalance",
+      "currentBalance",
+      "isDefault",
+      "isActive",
+      "accountId",
+      "name",
+      "bankAccountId",
+      "contactId",
+      "chequeNumber",
+      "chequeDate",
+      "amount",
+      "chequeType",
+      "status",
+      "issuedByCompany",
+      "remarks",
+      "chequeId"
+    ]
+  },
+  "accounts.updateCheque": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "chequeId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "bankName",
+      "branchName",
+      "accountTitle",
+      "accountNumber",
+      "iban",
+      "openingBalance",
+      "currentBalance",
+      "isDefault",
+      "isActive",
+      "accountId",
+      "name",
+      "bankAccountId",
+      "contactId",
+      "chequeNumber",
+      "chequeDate",
+      "amount",
+      "chequeType",
+      "status",
+      "issuedByCompany",
+      "remarks",
+      "chequeId"
+    ]
+  },
+  "accounts.deleteCheque": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "bankName",
+      "branchName",
+      "accountTitle",
+      "accountNumber",
+      "iban",
+      "openingBalance",
+      "currentBalance",
+      "isDefault",
+      "isActive",
+      "accountId",
+      "name",
+      "bankAccountId",
+      "contactId",
+      "chequeNumber",
+      "chequeDate",
+      "amount",
+      "chequeType",
+      "status",
+      "issuedByCompany",
+      "remarks",
+      "chequeId"
+    ]
+  },
+  "brands.createBrandsBatch": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "rows",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "name",
+      "brandId"
+    ]
+  },
+  "brands.updateBrand": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "brandId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "name",
+      "brandId"
+    ]
+  },
+  "brands.deleteBrand": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "name",
+      "brandId"
+    ]
+  },
+  "categories.saveCategoryTree": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "items",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "parentId": {
+                "type": "string"
+              },
+              "sortOrder": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "parentId",
+              "sortOrder"
+            ]
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "parentId",
+      "name",
+      "categoryId"
+    ]
+  },
+  "categories.createCategoriesBatch": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "rows",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "parentId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "parentId"
+            ]
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "parentId",
+      "name",
+      "categoryId"
+    ]
+  },
+  "categories.updateCategory": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "categoryId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "parentId",
+      "name",
+      "categoryId"
+    ]
+  },
+  "categories.deleteCategory": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "parentId",
+      "name",
+      "categoryId"
+    ]
+  },
+  "companies.createCompaniesBatch": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_rows",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "shortName": {
+                "type": "string"
+              },
+              "phone": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "taxNumber": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "shortName",
+              "phone",
+              "email",
+              "taxNumber",
+              "address"
+            ]
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "name",
+      "shortName",
+      "phone",
+      "email",
+      "taxNumber",
+      "address"
+    ]
+  },
+  "companies.updateCompany": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "name",
+      "shortName",
+      "phone",
+      "email",
+      "taxNumber",
+      "address"
+    ]
+  },
+  "companies.deleteCompany": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "_formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "name",
+      "shortName",
+      "phone",
+      "email",
+      "taxNumber",
+      "address"
+    ]
+  },
+  "contacts.deleteContacts": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "contactIds",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      {
+        "name": "confirmed",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "boolean"
+        }
+      }
+    ],
+    "formFields": [
+      "displayName",
+      "isActive",
+      "survivorId",
+      "contactIds"
+    ]
+  },
+  "contacts.createContactsBatch": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "rows",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "displayName": {
+                "type": "string"
+              },
+              "companyId": {
+                "type": "string"
+              },
+              "companyName": {
+                "type": "string"
+              },
+              "phone": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "taxNumber": {
+                "type": "string"
+              },
+              "creditLimit": {
+                "type": "string"
+              },
+              "isActive": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "displayName",
+              "companyId",
+              "companyName",
+              "phone",
+              "email",
+              "address",
+              "city",
+              "taxNumber",
+              "creditLimit",
+              "isActive"
+            ]
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "displayName",
+      "isActive",
+      "survivorId",
+      "contactIds"
+    ]
+  },
+  "contacts.updateContactsBatch": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "rows",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "_revision": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "companyId": {
+                "type": "string"
+              },
+              "companyName": {
+                "type": "string"
+              },
+              "phone": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "taxNumber": {
+                "type": "string"
+              },
+              "creditLimit": {
+                "type": "string"
+              },
+              "isActive": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "displayName",
+              "companyId",
+              "companyName",
+              "phone",
+              "email",
+              "address",
+              "city",
+              "taxNumber",
+              "creditLimit",
+              "isActive"
+            ]
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "displayName",
+      "isActive",
+      "survivorId",
+      "contactIds"
+    ]
+  },
+  "contacts.updateContact": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "contactId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "displayName",
+      "isActive",
+      "survivorId",
+      "contactIds"
+    ]
+  },
+  "contacts.mergeContacts": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "displayName",
+      "isActive",
+      "survivorId",
+      "contactIds"
+    ]
+  },
+  "expenses.createExpensesBatch": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "rows",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "saleType": {
+                "type": "string"
+              },
+              "companyId": {
+                "type": "string"
+              },
+              "expenseCategoryId": {
+                "type": "string"
+              },
+              "expenseCategoryName": {
+                "type": "string"
+              },
+              "settlementType": {
+                "type": "string",
+                "enum": [
+                  "account",
+                  "cash",
+                  "cheque"
+                ]
+              },
+              "bankAccountId": {
+                "type": "string"
+              },
+              "cashAccountId": {
+                "type": "string"
+              },
+              "chequeId": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "string"
+              },
+              "expenseDate": {
+                "type": "string"
+              },
+              "notes": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "companyId",
+              "expenseCategoryId",
+              "expenseCategoryName",
+              "settlementType",
+              "bankAccountId",
+              "cashAccountId",
+              "chequeId",
+              "amount",
+              "expenseDate",
+              "notes"
+            ]
+          }
+        }
+      },
+      {
+        "name": "operationId",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "settlementType",
+      "companyId",
+      "expenseCategoryId",
+      "expenseCategoryName",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "amount",
+      "expenseDate",
+      "notes",
+      "attachmentUrl",
+      "saleType",
+      "expenseId"
+    ]
+  },
+  "expenses.createExpense": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "settlementType",
+      "companyId",
+      "expenseCategoryId",
+      "expenseCategoryName",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "amount",
+      "expenseDate",
+      "notes",
+      "attachmentUrl",
+      "saleType",
+      "expenseId"
+    ]
+  },
+  "expenses.updateExpense": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "expenseId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "settlementType",
+      "companyId",
+      "expenseCategoryId",
+      "expenseCategoryName",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "amount",
+      "expenseDate",
+      "notes",
+      "attachmentUrl",
+      "saleType",
+      "expenseId"
+    ]
+  },
+  "expenses.deleteExpense": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "settlementType",
+      "companyId",
+      "expenseCategoryId",
+      "expenseCategoryName",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "amount",
+      "expenseDate",
+      "notes",
+      "attachmentUrl",
+      "saleType",
+      "expenseId"
+    ]
+  },
+  "ledger.createOpeningBalanceEntry": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "direction",
+      "amount",
+      "note",
+      "saleType",
+      "confirmAllocations"
+    ]
+  },
+  "ledger.setContactBalance": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "contactId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "direction",
+      "amount",
+      "note",
+      "saleType",
+      "confirmAllocations"
+    ]
+  },
+  "ledger.deleteLedgerRow": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "documentId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "confirmed",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "boolean"
+        }
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "direction",
+      "amount",
+      "note",
+      "saleType",
+      "confirmAllocations"
+    ]
+  },
+  "ledger.setPartyOpeningBalance": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "contactId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "direction",
+      "amount",
+      "note",
+      "saleType",
+      "confirmAllocations"
+    ]
+  },
+  "ledger-channels.createContactLedger": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "contactId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "channelId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "operationId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  "ledger-channels.mergeContactLedgers": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "input",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "companyId": {
+              "type": "string"
+            },
+            "contactId": {
+              "type": "string"
+            },
+            "sourceChannels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "targetChannel": {
+              "type": "string"
+            },
+            "operationId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "companyId",
+            "contactId",
+            "sourceChannels",
+            "targetChannel",
+            "operationId"
+          ]
+        }
+      }
+    ]
+  },
+  "ledger-channels.closeContactLedger": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "input",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "companyId": {
+              "type": "string"
+            },
+            "contactId": {
+              "type": "string"
+            },
+            "channelId": {
+              "type": "string"
+            },
+            "operationId": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "companyId",
+            "contactId",
+            "channelId",
+            "operationId"
+          ]
+        }
+      }
+    ]
+  },
+  "locations.createLocationsBatch": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "rows",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "locationType": {
+                "type": "string",
+                "enum": [
+                  "shop",
+                  "warehouse",
+                  "transit",
+                  "damaged",
+                  "reserved"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "code",
+              "locationType"
+            ]
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "name",
+      "code",
+      "locationType",
+      "locationId"
+    ]
+  },
+  "locations.updateLocation": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "locationId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "name",
+      "code",
+      "locationType",
+      "locationId"
+    ]
+  },
+  "locations.deleteLocation": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "name",
+      "code",
+      "locationType",
+      "locationId"
+    ]
+  },
+  "market-purchases.confirmMarketPurchases": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "requestsJson",
+      "settlementType",
+      "documentDate",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "documentId"
+    ]
+  },
+  "market-purchases.cancelMarketPurchase": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "requestsJson",
+      "settlementType",
+      "documentDate",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "documentId"
+    ]
+  },
+  "payments.createPayment": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "direction",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "made",
+            "received"
+          ]
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "paymentType",
+      "companyId",
+      "saleType",
+      "contactId",
+      "contactName",
+      "amount",
+      "paymentDate",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "paymentId",
+      "confirmAllocations"
+    ]
+  },
+  "payments.createPaymentsBatch": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "rows",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "saleType": {
+                "type": "string"
+              },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "made",
+                  "received"
+                ]
+              },
+              "companyId": {
+                "type": "string"
+              },
+              "contactId": {
+                "type": "string"
+              },
+              "contactName": {
+                "type": "string"
+              },
+              "settlementType": {
+                "type": "string",
+                "enum": [
+                  "account",
+                  "cash",
+                  "cheque"
+                ]
+              },
+              "bankAccountId": {
+                "type": "string"
+              },
+              "cashAccountId": {
+                "type": "string"
+              },
+              "chequeId": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "string"
+              },
+              "paymentDate": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "direction",
+              "companyId",
+              "contactId",
+              "contactName",
+              "settlementType",
+              "bankAccountId",
+              "cashAccountId",
+              "chequeId",
+              "amount",
+              "paymentDate"
+            ]
+          }
+        }
+      },
+      {
+        "name": "operationId",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "paymentType",
+      "companyId",
+      "saleType",
+      "contactId",
+      "contactName",
+      "amount",
+      "paymentDate",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "paymentId",
+      "confirmAllocations"
+    ]
+  },
+  "payments.updatePayment": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "paymentId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "paymentType",
+      "companyId",
+      "saleType",
+      "contactId",
+      "contactName",
+      "amount",
+      "paymentDate",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "paymentId",
+      "confirmAllocations"
+    ]
+  },
+  "payments.deletePayment": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "paymentType",
+      "companyId",
+      "saleType",
+      "contactId",
+      "contactName",
+      "amount",
+      "paymentDate",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "paymentId",
+      "confirmAllocations"
+    ]
+  },
+  "products.saveStockSheet": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "rows",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {}
+        }
+      },
+      {
+        "name": "shared",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "saleType": {
+              "type": "string"
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "none",
+                "purchase",
+                "adjust"
+              ]
+            },
+            "locationId": {
+              "type": "string"
+            },
+            "documentDate": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "mode",
+            "locationId",
+            "documentDate",
+            "reason"
+          ]
+        }
+      }
+    ],
+    "formFields": [
+      "survivorId",
+      "name",
+      "sku",
+      "itemIds"
+    ]
+  },
+  "products.deleteProducts": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "itemIds",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "survivorId",
+      "name",
+      "sku",
+      "itemIds"
+    ]
+  },
+  "products.assignBaseUnitToProducts": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "itemIds",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      {
+        "name": "unitId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "survivorId",
+      "name",
+      "sku",
+      "itemIds"
+    ]
+  },
+  "products.createProductsBatch": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "rows",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "companyId": {
+                "type": "string"
+              },
+              "categoryId": {
+                "type": "string"
+              },
+              "brandId": {
+                "type": "string"
+              },
+              "categoryName": {
+                "type": "string"
+              },
+              "brandName": {
+                "type": "string"
+              },
+              "urduName": {
+                "type": "string"
+              },
+              "taxable": {
+                "type": "boolean"
+              },
+              "isActive": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "sku",
+              "companyId",
+              "categoryId",
+              "brandId",
+              "urduName",
+              "taxable",
+              "isActive"
+            ]
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "survivorId",
+      "name",
+      "sku",
+      "itemIds"
+    ]
+  },
+  "products.updateProductsBatch": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "shared",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "saleType": {
+              "type": "string"
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "none",
+                "purchase",
+                "adjust"
+              ]
+            },
+            "locationId": {
+              "type": "string"
+            },
+            "documentDate": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "mode",
+            "locationId",
+            "documentDate",
+            "reason"
+          ]
+        }
+      },
+      {
+        "name": "rows",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "companyId": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "urduName": {
+                "type": "string"
+              },
+              "categoryId": {
+                "type": "string"
+              },
+              "categoryName": {
+                "type": "string"
+              },
+              "brandId": {
+                "type": "string"
+              },
+              "brandName": {
+                "type": "string"
+              },
+              "taxable": {
+                "type": "boolean"
+              },
+              "isActive": {
+                "type": "boolean"
+              },
+              "unitId": {
+                "type": "string"
+              },
+              "unitName": {
+                "type": "string"
+              },
+              "ruleIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "supplierId": {
+                "type": "string"
+              },
+              "supplierName": {
+                "type": "string"
+              },
+              "purchaseQty": {
+                "type": "string"
+              },
+              "purchaseRate": {
+                "type": "string"
+              },
+              "targetQty": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "companyId",
+              "name",
+              "sku",
+              "urduName",
+              "categoryId",
+              "categoryName",
+              "brandId",
+              "brandName",
+              "taxable",
+              "isActive",
+              "unitId",
+              "unitName",
+              "supplierId",
+              "supplierName",
+              "purchaseQty",
+              "purchaseRate",
+              "targetQty"
+            ]
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "survivorId",
+      "name",
+      "sku",
+      "itemIds"
+    ]
+  },
+  "products.mergeProducts": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "survivorId",
+      "name",
+      "sku",
+      "itemIds"
+    ]
+  },
+  "purchases.createStockPurchase": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "saleType",
+      "linesJson",
+      "locationId",
+      "locationName",
+      "documentTypeMode",
+      "dtCode",
+      "dtName",
+      "dtSeries",
+      "dtPositiveStock",
+      "dtAffectsInventory",
+      "dtAffectsAccounting",
+      "dtAffectsReceivable",
+      "dtAffectsPayable",
+      "dtActive",
+      "documentTypeId",
+      "contactId",
+      "contactName",
+      "discountTotal",
+      "shippingTotal",
+      "number",
+      "isPaid",
+      "settlementType",
+      "taxId",
+      "paidAmount",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "confirmAllocations",
+      "documentId",
+      "survivorId",
+      "documentIds"
+    ]
+  },
+  "purchases.updateStockPurchase": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "documentId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "saleType",
+      "linesJson",
+      "locationId",
+      "locationName",
+      "documentTypeMode",
+      "dtCode",
+      "dtName",
+      "dtSeries",
+      "dtPositiveStock",
+      "dtAffectsInventory",
+      "dtAffectsAccounting",
+      "dtAffectsReceivable",
+      "dtAffectsPayable",
+      "dtActive",
+      "documentTypeId",
+      "contactId",
+      "contactName",
+      "discountTotal",
+      "shippingTotal",
+      "number",
+      "isPaid",
+      "settlementType",
+      "taxId",
+      "paidAmount",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "confirmAllocations",
+      "documentId",
+      "survivorId",
+      "documentIds"
+    ]
+  },
+  "purchases.deleteStockPurchase": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "saleType",
+      "linesJson",
+      "locationId",
+      "locationName",
+      "documentTypeMode",
+      "dtCode",
+      "dtName",
+      "dtSeries",
+      "dtPositiveStock",
+      "dtAffectsInventory",
+      "dtAffectsAccounting",
+      "dtAffectsReceivable",
+      "dtAffectsPayable",
+      "dtActive",
+      "documentTypeId",
+      "contactId",
+      "contactName",
+      "discountTotal",
+      "shippingTotal",
+      "number",
+      "isPaid",
+      "settlementType",
+      "taxId",
+      "paidAmount",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "confirmAllocations",
+      "documentId",
+      "survivorId",
+      "documentIds"
+    ]
+  },
+  "purchases.mergeStockPurchases": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "saleType",
+      "linesJson",
+      "locationId",
+      "locationName",
+      "documentTypeMode",
+      "dtCode",
+      "dtName",
+      "dtSeries",
+      "dtPositiveStock",
+      "dtAffectsInventory",
+      "dtAffectsAccounting",
+      "dtAffectsReceivable",
+      "dtAffectsPayable",
+      "dtActive",
+      "documentTypeId",
+      "contactId",
+      "contactName",
+      "discountTotal",
+      "shippingTotal",
+      "number",
+      "isPaid",
+      "settlementType",
+      "taxId",
+      "paidAmount",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "confirmAllocations",
+      "documentId",
+      "survivorId",
+      "documentIds"
+    ]
+  },
+  "quotations.createQuotation": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "validUntil",
+      "contactId",
+      "contactName",
+      "discountTotal",
+      "shippingTotal",
+      "linesJson",
+      "taxId",
+      "saleType",
+      "documentId",
+      "quantitiesJson"
+    ]
+  },
+  "quotations.updateQuotation": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "documentId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "validUntil",
+      "contactId",
+      "contactName",
+      "discountTotal",
+      "shippingTotal",
+      "linesJson",
+      "taxId",
+      "saleType",
+      "documentId",
+      "quantitiesJson"
+    ]
+  },
+  "quotations.deleteQuotation": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "validUntil",
+      "contactId",
+      "contactName",
+      "discountTotal",
+      "shippingTotal",
+      "linesJson",
+      "taxId",
+      "saleType",
+      "documentId",
+      "quantitiesJson"
+    ]
+  },
+  "quotations.convertQuotation": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "documentId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "validUntil",
+      "contactId",
+      "contactName",
+      "discountTotal",
+      "shippingTotal",
+      "linesJson",
+      "taxId",
+      "saleType",
+      "documentId",
+      "quantitiesJson"
+    ]
+  },
+  "returns.createSalesReturn": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "sourceDocumentId",
+      "documentDate",
+      "returnMode",
+      "documentId"
+    ]
+  },
+  "returns.cancelSalesReturn": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "sourceDocumentId",
+      "documentDate",
+      "returnMode",
+      "documentId"
+    ]
+  },
+  "roles.createRole": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "permissionKeys",
+      "name",
+      "roleId"
+    ]
+  },
+  "roles.updateRole": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "roleId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "permissionKeys",
+      "name",
+      "roleId"
+    ]
+  },
+  "roles.deleteRole": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "permissionKeys",
+      "name",
+      "roleId"
+    ]
+  },
+  "sales.createSale": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "paidAmount",
+      "saleType",
+      "discountTotal",
+      "shippingTotal",
+      "settlementType",
+      "chequeId",
+      "taxId",
+      "confirmAllocations",
+      "documentId"
+    ]
+  },
+  "sales.updateSale": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "documentId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "paidAmount",
+      "saleType",
+      "discountTotal",
+      "shippingTotal",
+      "settlementType",
+      "chequeId",
+      "taxId",
+      "confirmAllocations",
+      "documentId"
+    ]
+  },
+  "sales.deleteSale": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "paidAmount",
+      "saleType",
+      "discountTotal",
+      "shippingTotal",
+      "settlementType",
+      "chequeId",
+      "taxId",
+      "confirmAllocations",
+      "documentId"
+    ]
+  },
+  "settings.saveSettings": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ]
+  },
+  "settings.saveStockColumnVisibility": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "visibility",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "setup": {
+              "type": "boolean"
+            },
+            "baseQuantity": {
+              "type": "boolean"
+            },
+            "unitRules": {
+              "type": "boolean"
+            },
+            "rate3": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "setup",
+            "baseQuantity",
+            "unitRules",
+            "rate3"
+          ]
+        }
+      }
+    ]
+  },
+  "stock-adjustments.createStockAdjustment": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "saleType",
+      "documentDate",
+      "locationId",
+      "reason",
+      "documentId"
+    ]
+  },
+  "stock-adjustments.approveStockAdjustment": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "saleType",
+      "documentDate",
+      "locationId",
+      "reason",
+      "documentId"
+    ]
+  },
+  "stock-adjustments.deleteStockAdjustment": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "saleType",
+      "documentDate",
+      "locationId",
+      "reason",
+      "documentId"
+    ]
+  },
+  "stock-conversions.createStockConversion": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "input",
+        "kind": "value",
+        "optional": false,
+        "schema": {}
+      }
+    ]
+  },
+  "stock-conversions.updateStockConversion": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "id",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "input",
+        "kind": "value",
+        "optional": false,
+        "schema": {}
+      }
+    ]
+  },
+  "stock-conversions.createStockConversionFormulas": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "input",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "companyId": {
+              "type": "string"
+            },
+            "channelId": {
+              "type": "string"
+            },
+            "formulas": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "inputs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "itemId": {
+                          "type": "string"
+                        },
+                        "unitId": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "itemId",
+                        "unitId",
+                        "quantity"
+                      ]
+                    }
+                  },
+                  "outputs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "itemId": {
+                          "type": "string"
+                        },
+                        "newName": {},
+                        "unitId": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "number"
+                        },
+                        "salesRate": {
+                          "type": "number"
+                        },
+                        "costShare": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "itemId",
+                        "unitId",
+                        "quantity",
+                        "salesRate",
+                        "costShare"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "inputs",
+                  "outputs"
+                ]
+              }
+            },
+            "operationId": {
+              "type": "string"
+            },
+            "_revision": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "companyId",
+            "channelId",
+            "formulas",
+            "operationId"
+          ]
+        }
+      }
+    ]
+  },
+  "stock-conversions.updateStockConversionFormula": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "id",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "input",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "companyId": {
+              "type": "string"
+            },
+            "channelId": {
+              "type": "string"
+            },
+            "formulas": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "inputs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "itemId": {
+                          "type": "string"
+                        },
+                        "unitId": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "itemId",
+                        "unitId",
+                        "quantity"
+                      ]
+                    }
+                  },
+                  "outputs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "itemId": {
+                          "type": "string"
+                        },
+                        "newName": {},
+                        "unitId": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "number"
+                        },
+                        "salesRate": {
+                          "type": "number"
+                        },
+                        "costShare": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "itemId",
+                        "unitId",
+                        "quantity",
+                        "salesRate",
+                        "costShare"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "inputs",
+                  "outputs"
+                ]
+              }
+            },
+            "operationId": {
+              "type": "string"
+            },
+            "_revision": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "companyId",
+            "channelId",
+            "formulas",
+            "operationId"
+          ]
+        }
+      }
+    ]
+  },
+  "stock-transfers.createStockTransfer": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "documentDate",
+      "fromLocationId",
+      "toLocationId",
+      "saleType",
+      "documentId"
+    ]
+  },
+  "stock-transfers.updateStockTransfer": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "documentId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "documentDate",
+      "fromLocationId",
+      "toLocationId",
+      "saleType",
+      "documentId"
+    ]
+  },
+  "stock-transfers.deleteStockTransfer": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "documentDate",
+      "fromLocationId",
+      "toLocationId",
+      "saleType",
+      "documentId"
+    ]
+  },
+  "taxes.createTaxesBatch": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "rows",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": "string"
+              },
+              "isActive": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "rate",
+              "isActive"
+            ]
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "name",
+      "rate",
+      "isActive",
+      "taxId"
+    ]
+  },
+  "taxes.updateTax": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "taxId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "name",
+      "rate",
+      "isActive",
+      "taxId"
+    ]
+  },
+  "taxes.deleteTax": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "name",
+      "rate",
+      "isActive",
+      "taxId"
+    ]
+  },
+  "transfers.createCashTransfer": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "saleType",
+      "documentDate",
+      "fromAccount",
+      "toAccount",
+      "amount",
+      "documentId"
+    ]
+  },
+  "transfers.deleteCashTransfer": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "saleType",
+      "documentDate",
+      "fromAccount",
+      "toAccount",
+      "amount",
+      "documentId"
+    ]
+  },
+  "unit-conversions.createUnitConversion": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "name",
+      "fromUnitId",
+      "toUnitId",
+      "multiplier",
+      "id"
+    ]
+  },
+  "unit-conversions.updateUnitConversion": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "id",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "name",
+      "fromUnitId",
+      "toUnitId",
+      "multiplier",
+      "id"
+    ]
+  },
+  "unit-conversions.setUnitConversionRuleItems": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "ruleId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "itemIds",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "name",
+      "fromUnitId",
+      "toUnitId",
+      "multiplier",
+      "id"
+    ]
+  },
+  "unit-conversions.assignUnitConversionRuleToItems": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "ruleId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "itemIds",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "name",
+      "fromUnitId",
+      "toUnitId",
+      "multiplier",
+      "id"
+    ]
+  },
+  "unit-conversions.deleteUnitConversion": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "name",
+      "fromUnitId",
+      "toUnitId",
+      "multiplier",
+      "id"
+    ]
+  },
+  "units.createUnitsBatch": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "rows",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "symbol": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "symbol"
+            ]
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "name",
+      "symbol",
+      "unitId",
+      "sourceUnitId",
+      "targetUnitId"
+    ]
+  },
+  "units.updateUnit": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "unitId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "name",
+      "symbol",
+      "unitId",
+      "sourceUnitId",
+      "targetUnitId"
+    ]
+  },
+  "units.deleteUnit": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "name",
+      "symbol",
+      "unitId",
+      "sourceUnitId",
+      "targetUnitId"
+    ]
+  },
+  "units.mergeUnits": {
+    "write": true,
+    "parameters": [
+      {
+        "name": "_prevState",
+        "kind": "state",
+        "optional": false
+      },
+      {
+        "name": "formData",
+        "kind": "form",
+        "optional": false
+      }
+    ],
+    "formFields": [
+      "name",
+      "symbol",
+      "unitId",
+      "sourceUnitId",
+      "targetUnitId"
+    ]
+  },
+  "accounts.listBankAccounts": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "companyId",
+      "bankName",
+      "branchName",
+      "accountTitle",
+      "accountNumber",
+      "iban",
+      "openingBalance",
+      "currentBalance",
+      "isDefault",
+      "isActive",
+      "accountId",
+      "name",
+      "bankAccountId",
+      "contactId",
+      "chequeNumber",
+      "chequeDate",
+      "amount",
+      "chequeType",
+      "status",
+      "issuedByCompany",
+      "remarks",
+      "chequeId"
+    ]
+  },
+  "accounts.listCashAccounts": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "companyId",
+      "bankName",
+      "branchName",
+      "accountTitle",
+      "accountNumber",
+      "iban",
+      "openingBalance",
+      "currentBalance",
+      "isDefault",
+      "isActive",
+      "accountId",
+      "name",
+      "bankAccountId",
+      "contactId",
+      "chequeNumber",
+      "chequeDate",
+      "amount",
+      "chequeType",
+      "status",
+      "issuedByCompany",
+      "remarks",
+      "chequeId"
+    ]
+  },
+  "accounts.listCheques": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "companyId",
+      "bankName",
+      "branchName",
+      "accountTitle",
+      "accountNumber",
+      "iban",
+      "openingBalance",
+      "currentBalance",
+      "isDefault",
+      "isActive",
+      "accountId",
+      "name",
+      "bankAccountId",
+      "contactId",
+      "chequeNumber",
+      "chequeDate",
+      "amount",
+      "chequeType",
+      "status",
+      "issuedByCompany",
+      "remarks",
+      "chequeId"
+    ]
+  },
+  "brands.listBrands": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "name",
+      "brandId"
+    ]
+  },
+  "categories.listCategoryTree": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "parentId",
+      "name",
+      "categoryId"
+    ]
+  },
+  "categories.getCategory": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "categoryId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "parentId",
+      "name",
+      "categoryId"
+    ]
+  },
+  "companies.listCompanies": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "name",
+      "shortName",
+      "phone",
+      "email",
+      "taxNumber",
+      "address"
+    ]
+  },
+  "companies.getCompany": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "name",
+      "shortName",
+      "phone",
+      "email",
+      "taxNumber",
+      "address"
+    ]
+  },
+  "contacts.getContactDeletionPreview": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "contactIds",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "displayName",
+      "isActive",
+      "survivorId",
+      "contactIds"
+    ]
+  },
+  "contacts.listContacts": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "displayName",
+      "isActive",
+      "survivorId",
+      "contactIds"
+    ]
+  },
+  "contacts.getContact": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "id",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "displayName",
+      "isActive",
+      "survivorId",
+      "contactIds"
+    ]
+  },
+  "contacts.getContactsForEdit": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "ids",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "displayName",
+      "isActive",
+      "survivorId",
+      "contactIds"
+    ]
+  },
+  "contacts.listContactMergeCandidates": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "displayName",
+      "isActive",
+      "survivorId",
+      "contactIds"
+    ]
+  },
+  "expenses.listExpenses": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "filters",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "company": {
+              "type": "string"
+            },
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": []
+        }
+      }
+    ],
+    "formFields": [
+      "settlementType",
+      "companyId",
+      "expenseCategoryId",
+      "expenseCategoryName",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "amount",
+      "expenseDate",
+      "notes",
+      "attachmentUrl",
+      "saleType",
+      "expenseId"
+    ]
+  },
+  "expenses.listExpensesPage": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "filters",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "company": {
+              "type": "string"
+            },
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": []
+        }
+      },
+      {
+        "name": "request",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "page": {
+              "type": "number"
+            },
+            "query": {
+              "type": "string"
+            },
+            "sort": {
+              "type": "string"
+            },
+            "direction": {
+              "type": "string"
+            },
+            "all": {
+              "type": "boolean"
+            }
+          },
+          "required": []
+        }
+      }
+    ],
+    "formFields": [
+      "settlementType",
+      "companyId",
+      "expenseCategoryId",
+      "expenseCategoryName",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "amount",
+      "expenseDate",
+      "notes",
+      "attachmentUrl",
+      "saleType",
+      "expenseId"
+    ]
+  },
+  "expenses.listChequesForExpenses": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "currentExpenseId",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "settlementType",
+      "companyId",
+      "expenseCategoryId",
+      "expenseCategoryName",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "amount",
+      "expenseDate",
+      "notes",
+      "attachmentUrl",
+      "saleType",
+      "expenseId"
+    ]
+  },
+  "ledger.listLedgerBalances": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "direction",
+      "amount",
+      "note",
+      "saleType",
+      "confirmAllocations"
+    ]
+  },
+  "ledger.listPaymentLedgerBalances": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "direction",
+      "amount",
+      "note",
+      "saleType",
+      "confirmAllocations"
+    ]
+  },
+  "ledger.getPartyLedger": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "contactId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "direction",
+      "amount",
+      "note",
+      "saleType",
+      "confirmAllocations"
+    ]
+  },
+  "ledger.getPartyLedgerPage": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "contactId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "request",
+        "kind": "value",
+        "optional": true,
+        "schema": {}
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "direction",
+      "amount",
+      "note",
+      "saleType",
+      "confirmAllocations"
+    ]
+  },
+  "ledger.getPartyOpeningBalance": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "contactId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "channelId",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "direction",
+      "amount",
+      "note",
+      "saleType",
+      "confirmAllocations"
+    ]
+  },
+  "ledger.getPartyAuditTrail": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "contactId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "direction",
+      "amount",
+      "note",
+      "saleType",
+      "confirmAllocations"
+    ]
+  },
+  "ledger.getLedgerInlineOptions": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "direction",
+      "amount",
+      "note",
+      "saleType",
+      "confirmAllocations"
+    ]
+  },
+  "ledger-channels.listContactLedgers": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "contactId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  "locations.listLocations": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "name",
+      "code",
+      "locationType",
+      "locationId"
+    ]
+  },
+  "market-purchases.listMarketPurchaseRequests": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "requestsJson",
+      "settlementType",
+      "documentDate",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "documentId"
+    ]
+  },
+  "market-purchases.listMarketPurchaseRequestsPage": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "request",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "page": {
+              "type": "number"
+            },
+            "query": {
+              "type": "string"
+            },
+            "sort": {
+              "type": "string"
+            },
+            "direction": {
+              "type": "string"
+            },
+            "all": {
+              "type": "boolean"
+            }
+          },
+          "required": []
+        }
+      }
+    ],
+    "formFields": [
+      "requestsJson",
+      "settlementType",
+      "documentDate",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "documentId"
+    ]
+  },
+  "payments.listPayments": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "filters",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "contact": {
+              "type": "string"
+            },
+            "direction": {
+              "type": "string"
+            },
+            "company": {
+              "type": "string"
+            },
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": []
+        }
+      }
+    ],
+    "formFields": [
+      "paymentType",
+      "companyId",
+      "saleType",
+      "contactId",
+      "contactName",
+      "amount",
+      "paymentDate",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "paymentId",
+      "confirmAllocations"
+    ]
+  },
+  "payments.listPaymentsPage": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "filters",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "contact": {
+              "type": "string"
+            },
+            "direction": {
+              "type": "string"
+            },
+            "company": {
+              "type": "string"
+            },
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": []
+        }
+      },
+      {
+        "name": "request",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "page": {
+              "type": "number"
+            },
+            "query": {
+              "type": "string"
+            },
+            "sort": {
+              "type": "string"
+            },
+            "direction": {
+              "type": "string"
+            },
+            "all": {
+              "type": "boolean"
+            }
+          },
+          "required": []
+        }
+      }
+    ],
+    "formFields": [
+      "paymentType",
+      "companyId",
+      "saleType",
+      "contactId",
+      "contactName",
+      "amount",
+      "paymentDate",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "paymentId",
+      "confirmAllocations"
+    ]
+  },
+  "payments.listChequesForPayments": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "currentPaymentId",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "paymentType",
+      "companyId",
+      "saleType",
+      "contactId",
+      "contactName",
+      "amount",
+      "paymentDate",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "paymentId",
+      "confirmAllocations"
+    ]
+  },
+  "payments.getPayment": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "documentId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "paymentType",
+      "companyId",
+      "saleType",
+      "contactId",
+      "contactName",
+      "amount",
+      "paymentDate",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "paymentId",
+      "confirmAllocations"
+    ]
+  },
+  "products.listProductsWithRates": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "survivorId",
+      "name",
+      "sku",
+      "itemIds"
+    ]
+  },
+  "products.getProductAssignmentOptions": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "survivorId",
+      "name",
+      "sku",
+      "itemIds"
+    ]
+  },
+  "products.getProductsForEdit": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "itemIds",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "survivorId",
+      "name",
+      "sku",
+      "itemIds"
+    ]
+  },
+  "products.listMergeCandidates": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "survivorId",
+      "name",
+      "sku",
+      "itemIds"
+    ]
+  },
+  "purchases.listStockPurchases": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "documentIds",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "saleType",
+      "linesJson",
+      "locationId",
+      "locationName",
+      "documentTypeMode",
+      "dtCode",
+      "dtName",
+      "dtSeries",
+      "dtPositiveStock",
+      "dtAffectsInventory",
+      "dtAffectsAccounting",
+      "dtAffectsReceivable",
+      "dtAffectsPayable",
+      "dtActive",
+      "documentTypeId",
+      "contactId",
+      "contactName",
+      "discountTotal",
+      "shippingTotal",
+      "number",
+      "isPaid",
+      "settlementType",
+      "taxId",
+      "paidAmount",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "confirmAllocations",
+      "documentId",
+      "survivorId",
+      "documentIds"
+    ]
+  },
+  "purchases.listStockPurchasesPage": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "request",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "page": {
+              "type": "number"
+            },
+            "query": {
+              "type": "string"
+            },
+            "sort": {
+              "type": "string"
+            },
+            "direction": {
+              "type": "string"
+            },
+            "all": {
+              "type": "boolean"
+            }
+          },
+          "required": []
+        }
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "saleType",
+      "linesJson",
+      "locationId",
+      "locationName",
+      "documentTypeMode",
+      "dtCode",
+      "dtName",
+      "dtSeries",
+      "dtPositiveStock",
+      "dtAffectsInventory",
+      "dtAffectsAccounting",
+      "dtAffectsReceivable",
+      "dtAffectsPayable",
+      "dtActive",
+      "documentTypeId",
+      "contactId",
+      "contactName",
+      "discountTotal",
+      "shippingTotal",
+      "number",
+      "isPaid",
+      "settlementType",
+      "taxId",
+      "paidAmount",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "confirmAllocations",
+      "documentId",
+      "survivorId",
+      "documentIds"
+    ]
+  },
+  "purchases.getStockPurchase": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "documentId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "saleType",
+      "linesJson",
+      "locationId",
+      "locationName",
+      "documentTypeMode",
+      "dtCode",
+      "dtName",
+      "dtSeries",
+      "dtPositiveStock",
+      "dtAffectsInventory",
+      "dtAffectsAccounting",
+      "dtAffectsReceivable",
+      "dtAffectsPayable",
+      "dtActive",
+      "documentTypeId",
+      "contactId",
+      "contactName",
+      "discountTotal",
+      "shippingTotal",
+      "number",
+      "isPaid",
+      "settlementType",
+      "taxId",
+      "paidAmount",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "confirmAllocations",
+      "documentId",
+      "survivorId",
+      "documentIds"
+    ]
+  },
+  "purchases.listChequesForPurchases": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "currentDocumentId",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "saleType",
+      "linesJson",
+      "locationId",
+      "locationName",
+      "documentTypeMode",
+      "dtCode",
+      "dtName",
+      "dtSeries",
+      "dtPositiveStock",
+      "dtAffectsInventory",
+      "dtAffectsAccounting",
+      "dtAffectsReceivable",
+      "dtAffectsPayable",
+      "dtActive",
+      "documentTypeId",
+      "contactId",
+      "contactName",
+      "discountTotal",
+      "shippingTotal",
+      "number",
+      "isPaid",
+      "settlementType",
+      "taxId",
+      "paidAmount",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "confirmAllocations",
+      "documentId",
+      "survivorId",
+      "documentIds"
+    ]
+  },
+  "purchases.listPurchaseMergeCandidates": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "saleType",
+      "linesJson",
+      "locationId",
+      "locationName",
+      "documentTypeMode",
+      "dtCode",
+      "dtName",
+      "dtSeries",
+      "dtPositiveStock",
+      "dtAffectsInventory",
+      "dtAffectsAccounting",
+      "dtAffectsReceivable",
+      "dtAffectsPayable",
+      "dtActive",
+      "documentTypeId",
+      "contactId",
+      "contactName",
+      "discountTotal",
+      "shippingTotal",
+      "number",
+      "isPaid",
+      "settlementType",
+      "taxId",
+      "paidAmount",
+      "bankAccountId",
+      "cashAccountId",
+      "chequeId",
+      "confirmAllocations",
+      "documentId",
+      "survivorId",
+      "documentIds"
+    ]
+  },
+  "quotations.listQuotations": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "validUntil",
+      "contactId",
+      "contactName",
+      "discountTotal",
+      "shippingTotal",
+      "linesJson",
+      "taxId",
+      "saleType",
+      "documentId",
+      "quantitiesJson"
+    ]
+  },
+  "quotations.listQuotationsPage": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "request",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "page": {
+              "type": "number"
+            },
+            "query": {
+              "type": "string"
+            },
+            "sort": {
+              "type": "string"
+            },
+            "direction": {
+              "type": "string"
+            },
+            "all": {
+              "type": "boolean"
+            }
+          },
+          "required": []
+        }
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "validUntil",
+      "contactId",
+      "contactName",
+      "discountTotal",
+      "shippingTotal",
+      "linesJson",
+      "taxId",
+      "saleType",
+      "documentId",
+      "quantitiesJson"
+    ]
+  },
+  "quotations.getQuotation": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "documentId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "documentDate",
+      "validUntil",
+      "contactId",
+      "contactName",
+      "discountTotal",
+      "shippingTotal",
+      "linesJson",
+      "taxId",
+      "saleType",
+      "documentId",
+      "quantitiesJson"
+    ]
+  },
+  "returns.getReturnableSale": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "documentId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "sourceDocumentId",
+      "documentDate",
+      "returnMode",
+      "documentId"
+    ]
+  },
+  "roles.listRoles": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "permissionKeys",
+      "name",
+      "roleId"
+    ]
+  },
+  "roles.getPermissionCatalog": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "permissionKeys",
+      "name",
+      "roleId"
+    ]
+  },
+  "roles.getRolePermissionKeys": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "roleId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "permissionKeys",
+      "name",
+      "roleId"
+    ]
+  },
+  "roles.getRoleForEdit": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "roleId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "permissionKeys",
+      "name",
+      "roleId"
+    ]
+  },
+  "sales.listSales": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "filters",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "customer": {
+              "type": "string"
+            },
+            "saleType": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": []
+        }
+      },
+      {
+        "name": "documentIds",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "paidAmount",
+      "saleType",
+      "discountTotal",
+      "shippingTotal",
+      "settlementType",
+      "chequeId",
+      "taxId",
+      "confirmAllocations",
+      "documentId"
+    ]
+  },
+  "sales.listSalesPage": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "filters",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "customer": {
+              "type": "string"
+            },
+            "saleType": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": []
+        }
+      },
+      {
+        "name": "request",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "page": {
+              "type": "number"
+            },
+            "query": {
+              "type": "string"
+            },
+            "sort": {
+              "type": "string"
+            },
+            "direction": {
+              "type": "string"
+            },
+            "all": {
+              "type": "boolean"
+            }
+          },
+          "required": []
+        }
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "paidAmount",
+      "saleType",
+      "discountTotal",
+      "shippingTotal",
+      "settlementType",
+      "chequeId",
+      "taxId",
+      "confirmAllocations",
+      "documentId"
+    ]
+  },
+  "sales.listChequesForSales": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "currentDocumentId",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "paidAmount",
+      "saleType",
+      "discountTotal",
+      "shippingTotal",
+      "settlementType",
+      "chequeId",
+      "taxId",
+      "confirmAllocations",
+      "documentId"
+    ]
+  },
+  "sales.getCustomerOutstanding": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "contactId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "excludeSaleId",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "channelId",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "paidAmount",
+      "saleType",
+      "discountTotal",
+      "shippingTotal",
+      "settlementType",
+      "chequeId",
+      "taxId",
+      "confirmAllocations",
+      "documentId"
+    ]
+  },
+  "sales.getSaleEditorOptions": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "documentId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "paidAmount",
+      "saleType",
+      "discountTotal",
+      "shippingTotal",
+      "settlementType",
+      "chequeId",
+      "taxId",
+      "confirmAllocations",
+      "documentId"
+    ]
+  },
+  "sales.getSale": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "documentId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "paidAmount",
+      "saleType",
+      "discountTotal",
+      "shippingTotal",
+      "settlementType",
+      "chequeId",
+      "taxId",
+      "confirmAllocations",
+      "documentId"
+    ]
+  },
+  "sales.getInvoice": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "documentId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "documentDate",
+      "contactId",
+      "contactName",
+      "paidAmount",
+      "saleType",
+      "discountTotal",
+      "shippingTotal",
+      "settlementType",
+      "chequeId",
+      "taxId",
+      "confirmAllocations",
+      "documentId"
+    ]
+  },
+  "settings.getSettings": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  "stock-adjustments.getRecentStockAdjustmentRates": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "itemId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "saleType",
+      "documentDate",
+      "locationId",
+      "reason",
+      "documentId"
+    ]
+  },
+  "stock-adjustments.listStockAdjustments": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "saleType",
+      "documentDate",
+      "locationId",
+      "reason",
+      "documentId"
+    ]
+  },
+  "stock-adjustments.listStockAdjustmentsPage": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "companyId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "request",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "page": {
+              "type": "number"
+            },
+            "query": {
+              "type": "string"
+            },
+            "sort": {
+              "type": "string"
+            },
+            "direction": {
+              "type": "string"
+            },
+            "all": {
+              "type": "boolean"
+            }
+          },
+          "required": []
+        }
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "saleType",
+      "documentDate",
+      "locationId",
+      "reason",
+      "documentId"
+    ]
+  },
+  "stock-adjustments.getStockAdjustment": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "documentId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "saleType",
+      "documentDate",
+      "locationId",
+      "reason",
+      "documentId"
+    ]
+  },
+  "stock-conversions.listStockConversions": {
+    "write": false,
+    "parameters": []
+  },
+  "stock-conversions.listStockConversionFormulas": {
+    "write": false,
+    "parameters": []
+  },
+  "stock-conversions.getConversionOptions": {
+    "write": false,
+    "parameters": []
+  },
+  "stock-conversions.getStockConversion": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "id",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  "stock-conversions.getStockConversionFormula": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "id",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  "stock-transfers.listStockTransfers": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "documentDate",
+      "fromLocationId",
+      "toLocationId",
+      "saleType",
+      "documentId"
+    ]
+  },
+  "stock-transfers.listStockTransfersPage": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "request",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "page": {
+              "type": "number"
+            },
+            "query": {
+              "type": "string"
+            },
+            "sort": {
+              "type": "string"
+            },
+            "direction": {
+              "type": "string"
+            },
+            "all": {
+              "type": "boolean"
+            }
+          },
+          "required": []
+        }
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "documentDate",
+      "fromLocationId",
+      "toLocationId",
+      "saleType",
+      "documentId"
+    ]
+  },
+  "stock-transfers.getStockTransfer": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "documentId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "linesJson",
+      "companyId",
+      "documentDate",
+      "fromLocationId",
+      "toLocationId",
+      "saleType",
+      "documentId"
+    ]
+  },
+  "taxes.listTaxes": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "name",
+      "rate",
+      "isActive",
+      "taxId"
+    ]
+  },
+  "taxes.getTax": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "taxId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "name",
+      "rate",
+      "isActive",
+      "taxId"
+    ]
+  },
+  "transfers.listCashTransfers": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "companyId",
+      "saleType",
+      "documentDate",
+      "fromAccount",
+      "toAccount",
+      "amount",
+      "documentId"
+    ]
+  },
+  "transfers.listCashTransfersPage": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "request",
+        "kind": "value",
+        "optional": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "page": {
+              "type": "number"
+            },
+            "query": {
+              "type": "string"
+            },
+            "sort": {
+              "type": "string"
+            },
+            "direction": {
+              "type": "string"
+            },
+            "all": {
+              "type": "boolean"
+            }
+          },
+          "required": []
+        }
+      }
+    ],
+    "formFields": [
+      "companyId",
+      "saleType",
+      "documentDate",
+      "fromAccount",
+      "toAccount",
+      "amount",
+      "documentId"
+    ]
+  },
+  "unit-conversions.listUnitConversions": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "name",
+      "fromUnitId",
+      "toUnitId",
+      "multiplier",
+      "id"
+    ]
+  },
+  "unit-conversions.getUnitConversion": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "id",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "name",
+      "fromUnitId",
+      "toUnitId",
+      "multiplier",
+      "id"
+    ]
+  },
+  "units.listUnits": {
+    "write": false,
+    "parameters": [],
+    "formFields": [
+      "name",
+      "symbol",
+      "unitId",
+      "sourceUnitId",
+      "targetUnitId"
+    ]
+  },
+  "units.getUnit": {
+    "write": false,
+    "parameters": [
+      {
+        "name": "unitId",
+        "kind": "value",
+        "optional": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "formFields": [
+      "name",
+      "symbol",
+      "unitId",
+      "sourceUnitId",
+      "targetUnitId"
+    ]
+  }
+}

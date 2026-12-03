@@ -1,11 +1,13 @@
 import "server-only";
 import { Redis } from "@upstash/redis";
+import type { ItemChoice, WorkingDraft, Clarification } from "./conversation";
+import type { Evidence } from "./system-tools";
 
 const PREFIX = "erp:whatsapp-agent:v1";
 const INBOUND_TTL_SECONDS = 24 * 60 * 60;
 const PROCESSING_TTL_SECONDS = 90;
 const CONVERSATION_TTL_SECONDS = 30 * 60;
-const CONVERSATION_TURNS = 10;
+const CONVERSATION_TURNS = 40;
 
 type Globals = { redis?: Redis | null };
 const globals = globalThis as unknown as Globals;
@@ -22,6 +24,48 @@ function inboundKey(messageId: string) { return `${PREFIX}:inbound:${messageId}`
 function pendingKey(phone: string) { return `${PREFIX}:pending:${phone}`; }
 function workingKey(phone: string) { return `${PREFIX}:working:${phone}`; }
 function conversationKey(phone: string) { return `${PREFIX}:conversation:${phone}`; }
+function contextKey(phone: string) { return `${PREFIX}:context:${phone}`; }
+
+export type ConversationContext = { userId: string; draft: WorkingDraft | null; choice: ItemChoice | null; awaiting?: Clarification; evidence?: Evidence };
+export type OutboundReply = { reply: string | null; proof?: { kind: "document" | "ledger" | "expense" | "operation"; id: string; companyId?: string }; completedDraft?: { operationId: string; refused: boolean } };
+
+export async function getContext(phone: string, userId: string): Promise<ConversationContext> {
+  const redis = client();
+  if (!redis) throw new Error("Conversation storage unavailable");
+  const context = await redis.get<ConversationContext>(contextKey(phone));
+  return context?.userId === userId ? context : { userId, draft: null, choice: null };
+}
+
+export async function saveContext(phone: string, context: ConversationContext): Promise<void> {
+  const redis = client();
+  if (!redis) throw new Error("Conversation storage unavailable");
+  await redis.set(contextKey(phone), context, { ex: CONVERSATION_TTL_SECONDS });
+}
+
+// Serializes separate inbound messages from one phone across server instances.
+export async function claimPhone(phone: string, token: string): Promise<boolean> {
+  const redis = client();
+  return !!redis && await redis.set(`${PREFIX}:lock:${phone}`, token, { nx: true, ex: 120 }) === "OK";
+}
+
+export async function releasePhone(phone: string, token: string): Promise<void> {
+  const redis = client();
+  if (redis) await redis.eval("if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0", [`${PREFIX}:lock:${phone}`], [token]);
+}
+
+// Keep the reply before delivery. A failed provider send retries this exact
+// result, including its document identity, without re-posting a confirmed save.
+export async function getOutbound(messageId: string): Promise<OutboundReply | null> {
+  const redis = client();
+  if (!redis) throw new Error("Reply storage unavailable");
+  return redis.get<OutboundReply>(`${PREFIX}:outbound:${messageId}`);
+}
+
+export async function saveOutbound(messageId: string, reply: OutboundReply): Promise<void> {
+  const redis = client();
+  if (!redis) throw new Error("Reply storage unavailable");
+  await redis.set(`${PREFIX}:outbound:${messageId}`, reply, { ex: INBOUND_TTL_SECONDS });
+}
 
 export type InboundClaim = "claimed" | "done" | "busy" | "unavailable";
 
@@ -65,6 +109,9 @@ export interface PendingDraft {
   tool: string;
   fields: Record<string, string>;
   confirmation: string;
+  action?: string;
+  args?: import("@/lib/command-protocol").CommandValue[];
+  revisions?: Record<string, string>;
 }
 
 export async function savePending(draft: PendingDraft): Promise<boolean> {
@@ -73,9 +120,9 @@ export async function savePending(draft: PendingDraft): Promise<boolean> {
   try {
     return await redis.eval<string[], number>(`
       if redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
-      redis.call('SET', KEYS[1], ARGV[1])
+      redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
       return 1
-    `, [pendingKey(draft.phone), workingKey(draft.phone)], [JSON.stringify(draft)]) === 1;
+    `, [pendingKey(draft.phone), workingKey(draft.phone)], [JSON.stringify(draft), String(CONVERSATION_TTL_SECONDS)]) === 1;
   } catch {
     return false;
   }
@@ -98,22 +145,28 @@ export async function takePending(phone: string): Promise<PendingDraft | null> {
   return typeof draft === "string" ? JSON.parse(draft) as PendingDraft : draft;
 }
 
-export async function finishPending(phone: string, operationId: string, refused = false): Promise<void> {
+export async function finishPending(phone: string, operationId: string, refused = false): Promise<boolean> {
   const redis = client();
   if (!redis) throw new Error("Confirmation storage unavailable");
-  await redis.eval(`
+  return await redis.eval<string[], number>(`
     local active = redis.call('GET', KEYS[2])
     if not active or cjson.decode(active).operationId ~= ARGV[1] then return 0 end
-    if ARGV[2] == 'refused' then redis.call('SET', KEYS[1], active) end
+    if ARGV[2] == 'refused' then redis.call('SET', KEYS[1], active, 'EX', ARGV[3]) end
     redis.call('DEL', KEYS[2])
     return 1
-  `, [pendingKey(phone), workingKey(phone)], [operationId, refused ? "refused" : "confirmed"]);
+  `, [pendingKey(phone), workingKey(phone)], [operationId, refused ? "refused" : "confirmed", String(CONVERSATION_TTL_SECONDS)]) === 1;
 }
 
 export async function hasPending(phone: string): Promise<boolean> {
   const redis = client();
   if (!redis) return false;
   try { return Boolean(await redis.exists(pendingKey(phone))); } catch { return false; }
+}
+
+export async function invalidatePending(phone: string): Promise<boolean> {
+  const redis = client();
+  if (!redis) throw new Error("Confirmation storage unavailable");
+  return await redis.eval<string[], number>("if redis.call('EXISTS',KEYS[2])==1 then return 0 end redis.call('DEL',KEYS[1]) return 1", [pendingKey(phone), workingKey(phone)], []) === 1;
 }
 
 export async function clearPending(phone: string): Promise<boolean> {
@@ -127,6 +180,7 @@ export async function clearPending(phone: string): Promise<boolean> {
 export interface ConversationTurn {
   role: "user" | "assistant";
   text: string;
+  modelText?: string;
 }
 
 export async function getConversation(phone: string): Promise<ConversationTurn[]> {
@@ -144,11 +198,15 @@ export async function appendConversation(phone: string, turns: ConversationTurn[
   const redis = client();
   if (!redis) return;
   try {
-    const current = await getConversation(phone);
-    const next = [...current, ...turns]
-      .map((turn) => ({ ...turn, text: turn.text.slice(0, 1_500) }))
-      .slice(-CONVERSATION_TURNS);
-    await redis.set(conversationKey(phone), next, { ex: CONVERSATION_TTL_SECONDS });
+    // One atomic round trip, with no read/modify/write race or redundant GET.
+    await redis.eval(`
+      local prior=redis.call('GET',KEYS[1])
+      local history=prior and cjson.decode(prior) or {}
+      for _,turn in ipairs(cjson.decode(ARGV[1])) do table.insert(history,turn) end
+      while #history>tonumber(ARGV[2]) do table.remove(history,1) end
+      redis.call('SET',KEYS[1],cjson.encode(history),'EX',ARGV[3])
+      return 1
+    `, [conversationKey(phone)], [JSON.stringify(turns.map(turn => ({ ...turn, text: turn.text.slice(0, 6000) }))), String(CONVERSATION_TURNS), String(CONVERSATION_TTL_SECONDS)]);
   } catch {
     // Conversation memory improves follow-ups but never gates an ERP action.
   }
@@ -157,5 +215,5 @@ export async function appendConversation(phone: string, turns: ConversationTurn[
 export async function clearConversation(phone: string): Promise<void> {
   const redis = client();
   if (!redis) return;
-  try { await redis.del(conversationKey(phone)); } catch { /* Expiry is safe. */ }
+  await redis.del(conversationKey(phone), contextKey(phone));
 }

@@ -3,12 +3,15 @@ import { createHash } from "node:crypto";
 import { HELP_TEXT, parseCommand } from "./commands";
 import { sessionForWhatsAppNumber, runAsWhatsAppUser } from "./identity";
 import { geminiConfigured, selectTool } from "./gemini";
-import { appendConversation, clearConversation, clearPending, finishInbound, finishPending, getConversation, releaseInbound, savePending, takePending, type InboundClaim, claimInbound } from "./state";
+import { appendConversation, clearConversation, finishPending, getConversation, releaseInbound, savePending, takePending, type InboundClaim, claimInbound, getContext, saveContext, claimPhone, releasePhone, getOutbound, saveOutbound, invalidatePending, type OutboundReply, type ConversationContext } from "./state";
 import { commitDraft, runTool, type ToolResult } from "./tools";
+import { choiceSelection, clarifyDraft, mergeDraft, WRITE_TOOLS } from "./conversation";
+import { prepareSystemAction, systemRetrieval } from "./system-tools";
 import { normalizeWhatsAppNumber } from "./phone";
 import { todayISO } from "@/lib/format";
+import { formatRetrieval, operationLabel } from "./format-records";
 
-export type InboundOutcome = { reply: string | null; retry: boolean };
+export type InboundOutcome = OutboundReply & { retry: boolean };
 
 function operationId(messageId: string) {
   return `wa-${createHash("sha256").update(messageId).digest("hex").slice(0, 48)}`;
@@ -27,10 +30,17 @@ function salesRange(when: "today" | "yesterday" | "month" | { date: string }) {
   return { from: `${today.slice(0, 7)}-01`, to: today };
 }
 
-async function replyForTool(phone: string, userId: string, messageId: string, result: ToolResult): Promise<string> {
-  if ("reply" in result) return result.reply;
+async function replyForTool(phone: string, userId: string, messageId: string, result: ToolResult, context: ConversationContext): Promise<OutboundReply> {
+  if ("reply" in result) {
+    context.choice = result.choice ?? null;
+    context.awaiting = result.awaiting;
+    await saveContext(phone, context);
+    return { reply: result.reply, ...(result.proof ? { proof: result.proof } : {}) };
+  }
   const saved = await savePending({ phone, userId, operationId: operationId(messageId), ...result.draft });
-  return saved ? result.draft.confirmation : "I could not safely hold that draft. Nothing was saved; please try again.";
+  context.awaiting = undefined;
+  await saveContext(phone, context);
+  return { reply: saved ? result.draft.confirmation : "I could not safely hold that draft. Nothing was saved; please try again." };
 }
 
 // The caller has already verified the Meta signature. Unknown numbers are
@@ -43,54 +53,108 @@ export async function handleInboundMessage(message: { id: string; from: string; 
 
   const claim: InboundClaim = await claimInbound(message.id);
   if (claim === "unavailable") return { reply: null, retry: true };
-  if (claim !== "claimed") return { reply: null, retry: false };
+  if (claim !== "claimed") return { reply: null, retry: claim === "busy" };
 
+  const lockToken = crypto.randomUUID();
+  let locked = false;
+  let modelText = "The assistant returned system information. System records remain on the server.";
   try {
-    const reply = await runAsWhatsAppUser(session, async () => {
+    locked = await claimPhone(phone, lockToken);
+    if (!locked) { await releaseInbound(message.id); return { reply: null, retry: true }; }
+    const cached = await getOutbound(message.id);
+    if (cached) {
+      if (cached.completedDraft) {
+        const acknowledged = await finishPending(phone, cached.completedDraft.operationId, cached.completedDraft.refused);
+        if (acknowledged && !cached.completedDraft.refused) await clearConversation(phone);
+      }
+      return { ...cached, retry: false };
+    }
+    const outcome = await runAsWhatsAppUser(session, async (): Promise<OutboundReply> => {
       const command = parseCommand(message.text);
+      const context = await getContext(phone, session.userId);
+      context.evidence ??= { revisions: {}, names: {} };
+      const toolReply = async (name: string, args: Record<string, unknown>) => {
+        if (WRITE_TOOLS.has(name) || name === "collect_details") {
+          context.draft = mergeDraft(context.draft, name, args);
+          await saveContext(phone, context);
+          args = context.draft.args;
+        }
+        const result = name === "prepare_system_action" ? await prepareSystemAction(args, context.evidence!) : await runTool(name, args);
+        modelText = "reply" in result && result.awaiting ? `The ${name} draft needs ${result.awaiting.field}${result.awaiting.lineIndex !== undefined ? ` for item ${result.awaiting.lineIndex + 1}` : ""}.` : `The assistant handled ${name}. Retrieved records and stored draft contents remain on the server.`;
+        return replyForTool(phone, session.userId, message.id, result, context);
+      };
+      if (command.kind !== "confirm" && command.kind !== "cancel" && !(await invalidatePending(phone))) return { reply: "Your confirmed save is still processing. Please wait before changing it." };
+      if (command.kind === "agent" && context.choice) {
+        const selected = choiceSelection(message.text, context.choice);
+        if (selected) return toolReply(selected.tool, selected.args);
+      }
+      if (command.kind === "agent" && context.draft && context.awaiting) {
+        const clarified = clarifyDraft(message.text, context.draft, context.awaiting, todayISO());
+        if (clarified) { context.draft = clarified; return toolReply(clarified.tool, clarified.args); }
+      }
       switch (command.kind) {
-        case "help": return HELP_TEXT;
+        case "help": return { reply: HELP_TEXT };
         case "confirm": {
           const draft = await takePending(phone);
-          if (!draft) return "Nothing waiting to be confirmed.";
-          if (draft.userId !== session.userId || draft.phone !== phone) return "That draft is no longer available.";
+          if (!draft) return { reply: "Nothing waiting to be confirmed." };
+          if (draft.userId !== session.userId || draft.phone !== phone) return { reply: "That draft is no longer available." };
           const committed = await commitDraft(draft);
           if (committed.outcome === "unknown") throw new Error("Save confirmation unavailable");
+          // Persist the exact result before consuming the working draft, so a
+          // provider failure can never turn a successful save into 'nothing pending'.
+          const completed = { ...committed, completedDraft: { operationId: draft.operationId, refused: committed.outcome === "refused" } };
+          await saveOutbound(message.id, completed);
           await finishPending(phone, draft.operationId, committed.outcome === "refused");
-          await clearConversation(phone);
-          return committed.reply;
+          if (committed.outcome === "confirmed") await clearConversation(phone);
+          return completed;
         }
         case "cancel":
-          if (!(await clearPending(phone))) return "No unsubmitted draft to cancel. A confirmed save may already be processing.";
+          if (!(await invalidatePending(phone))) return { reply: "A confirmed save is processing and cannot be cancelled here." };
           await clearConversation(phone);
-          return "Cancelled — nothing was saved.";
-        case "rate": return replyForTool(phone, session.userId, message.id, await runTool("item_rates", { item: command.query }));
-        case "stock": return replyForTool(phone, session.userId, message.id, await runTool("item_stock", { item: command.query }));
-        case "items": return replyForTool(phone, session.userId, message.id, await runTool("search_items", { query: command.query }));
-        case "balance": return replyForTool(phone, session.userId, message.id, await runTool("contact_balance", { contact: command.query }));
-        case "due": return replyForTool(phone, session.userId, message.id, await runTool("outstanding_dues", {}));
+          return { reply: "Cancelled — nothing was saved." };
+        case "rate": return toolReply("item_rates", { item: command.query });
+        case "stock": return toolReply("item_stock", { item: command.query });
+        case "items": return toolReply("search_items", { query: command.query });
+        case "balance": return toolReply("contact_balance", { contact: command.query });
+        case "ledger": return toolReply("party_ledger", { contact: command.query });
+        case "due": return toolReply("outstanding_dues", {});
         case "sales": {
           const range = salesRange(command.when);
-          return replyForTool(phone, session.userId, message.id, await runTool("sales_summary", range));
+          return toolReply("sales_summary", range);
         }
-        case "invoice": return replyForTool(phone, session.userId, message.id, await runTool("invoice_summary", { number: command.number }));
+        case "invoice": return toolReply("invoice_summary", { number: command.number });
         case "agent": {
-          if (!geminiConfigured()) return `I can handle the commands below while the AI assistant is unavailable.\n\n${HELP_TEXT}`;
-          const selection = await selectTool(command.text, await getConversation(phone));
-          if (!selection) return "I could not understand that just now. Send *help* to see what I can do.";
-          return replyForTool(phone, session.userId, message.id, await runTool(selection.name, selection.args));
+          if (!geminiConfigured()) return { reply: `I can handle the commands below while the AI assistant is unavailable.\n\n${HELP_TEXT}` };
+          const selection = await selectTool(command.text, await getConversation(phone), {
+            draft: context.draft, choice: context.choice,
+            retrieve: (name, args) => systemRetrieval(name, args, context.evidence!),
+          });
+          if (!selection) return { reply: "I could not understand that just now. Send *help* to see what I can do. Your draft details are still held." };
+          if (selection.name === "answer_from_records") {
+            await saveContext(phone, context);
+            return { reply: typeof selection.args.answer === "string" ? selection.args.answer : "No answer was available from the retrieved records." };
+          }
+          if (["discover_capabilities", "read_system"].includes(selection.name)) {
+            const result = await systemRetrieval(selection.name, selection.args, context.evidence);
+            await saveContext(phone, context);
+            const operationNames = result && typeof result === "object" && "operations" in result && Array.isArray(result.operations) ? result.operations as string[] : Object.keys(result as object);
+            return { reply: selection.name === "discover_capabilities" ? ["*Available operations*", ...operationNames.map(operationLabel)].join("\n") : formatRetrieval(result, context.evidence.names) };
+          }
+          return toolReply(selection.name, selection.args);
         }
       }
     });
     const exact = message.text.trim().toLowerCase().replace(/[.!?]+$/g, "");
     if (exact !== "yes" && !/^(?:n|no|cancel|stop|nahi|nai|nahin|rehne|chor)$/.test(exact)) {
-      await appendConversation(phone, [{ role: "user", text: message.text }, { role: "assistant", text: reply }]);
+      await appendConversation(phone, [{ role: "user", text: message.text }, { role: "assistant", text: outcome.reply ?? "", modelText }]);
     }
-    await finishInbound(message.id);
-    return { reply, retry: false };
+    await saveOutbound(message.id, outcome);
+    return { ...outcome, retry: false };
   } catch (error) {
     await releaseInbound(message.id);
     console.error("[whatsapp-agent] inbound processing failed", error instanceof Error ? error.message : "unknown");
     return { reply: null, retry: true };
+  } finally {
+    if (locked) await releasePhone(phone, lockToken).catch(() => undefined);
   }
 }

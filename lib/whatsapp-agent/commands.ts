@@ -6,6 +6,7 @@ export type Command =
   | { kind: "stock"; query: string }
   | { kind: "items"; query: string }
   | { kind: "balance"; query: string }
+  | { kind: "ledger"; query: string }
   | { kind: "due" }
   | { kind: "sales"; when: "today" | "yesterday" | "month" | { date: string } }
   | { kind: "invoice"; number: string }
@@ -44,12 +45,16 @@ export function parseCommand(raw: string): Command {
 
   const rate = /^(?:rate|rates|price|prices|bhao|bhaao)\b(.*)$/i.exec(cleaned);
   if (rate) return subject(rate[1]) ? { kind: "rate", query: subject(rate[1]) } : { kind: "help" };
+  const trailingRate = /^(.+?)\s+(?:rate|rates|price|prices|bhao|bhaao)$/i.exec(cleaned);
+  if (trailingRate) return { kind: "rate", query: subject(trailingRate[1]) };
   const stock = /^(?:stock|inventory|qty|quantity|available|maal)\b(.*)$/i.exec(cleaned);
   if (stock) return subject(stock[1]) ? { kind: "stock", query: subject(stock[1]) } : { kind: "help" };
   const itemList = /^(?:a\s+)?(?:list|items?|products?|catalog(?:ue)?)\b(?:\s+(?:of|for|matching|containing|with))?\s*(.*)$/i.exec(cleaned)
     ?? /^(.+?)\s+(?:items?|products?)$/i.exec(cleaned);
   if (itemList && subject(itemList[1])) return { kind: "items", query: subject(itemList[1]) };
-  const balance = /^(?:balance|bal|owes?|khata|hisaab|hisab|ledger)\b(.*)$/i.exec(cleaned);
+  const ledger = /^(?:ledger|statement|khata|hisaab|hisab)\b(.*)$/i.exec(cleaned);
+  if (ledger && subject(ledger[1])) return { kind: "ledger", query: subject(ledger[1]) };
+  const balance = /^(?:balance|bal|owes?)\b(.*)$/i.exec(cleaned);
   if (balance) return subject(balance[1]) ? { kind: "balance", query: subject(balance[1]) } : { kind: "help" };
 
   const sales = /^(?:sales|sale|sold|takings|bikri)\b(.*)$/i.exec(cleaned);
@@ -78,9 +83,11 @@ export const HELP_TEXT = [
   "• stock cement",
   "• list shovel items",
   "• balance Ahmed",
+  "• ledger Ahmed (with statement pictures)",
   "• due",
   "• sales / sales yesterday",
   "• SI-0042",
   "",
-  "You can also describe a sale, payment, expense or stock purchase. I will show it and wait for an exact *yes* before anything is saved.",
+  "Send entry details across several messages. I will keep the items, ask for missing details such as the date, then show the draft and wait for an exact *yes* before saving.",
+  "You can also ask about other ERP records or request quotations, returns, transfers, stock adjustments and other operations allowed by your account. Saved entries come with a receipt picture.",
 ].join("\n");

@@ -389,7 +389,7 @@ async function recordShippingExpense(tx: PurchaseTx, args: ShippingExpenseArgs) 
   await adjustSettlementBalance(tx, "out", args.shipping, null, args.cashAccountId, null, 1, args.companyId);
 }
 
-export async function createStockPurchase(_prevState: ActionResult | undefined, formData: FormData): Promise<ActionResult> {
+export async function createStockPurchase(_prevState: ActionResult | undefined, formData: FormData): Promise<ActionResult & { id?: string }> {
   return guard("Couldn't create the purchase.", async () => {
   const session = await getLiveSession();
 
@@ -697,7 +697,7 @@ export async function createStockPurchase(_prevState: ActionResult | undefined, 
   revalidatePath("/expenses");
   revalidatePath("/dashboard");
   await recordAudit({ action: "create", entity: "purchase", entityId: createdId, summary: createdNumber, companyId, detail: `Total ${grandTotal}` });
-  return { success: true };
+  return { success: true, id: createdId };
   });
 }
 

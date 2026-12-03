@@ -1,10 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { handleInboundMessage } from "@/lib/whatsapp-agent/agent";
-import { sendWhatsAppText } from "@/lib/whatsapp";
+import { deliverReply } from "@/lib/whatsapp-agent/delivery";
 import { hasValidWhatsAppSignature, isWhatsAppWebhookVerification, isWebhookPayload, parseWhatsAppWebhook } from "@/lib/whatsapp-webhook";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 120;
 
 const MAX_WEBHOOK_BYTES = 1_000_000;
 const noStore = { "Cache-Control": "no-store" };
@@ -57,11 +58,15 @@ export async function POST(request: NextRequest) {
     const { inbound } = parseWhatsAppWebhook(payload);
     const configuredPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
     const messages = configuredPhoneId ? inbound.filter((message) => message.phoneNumberId === configuredPhoneId) : [];
-    const results = await Promise.all(messages.map(async (message) => {
+    const results = [];
+    // Preserve order within a webhook batch. A distributed phone lock also
+    // handles messages delivered in separate concurrent requests.
+    for (const message of messages) {
       const outcome = await handleInboundMessage(message);
-      if (outcome.reply) await sendWhatsAppText(message.from, outcome.reply);
-      return outcome;
-    }));
+      const delivered = outcome.reply || outcome.proof ? await deliverReply(message, outcome) : true;
+      results.push({ retry: outcome.retry || !delivered });
+      if (outcome.retry || !delivered) break;
+    }
     if (results.some((result) => result.retry)) return textResponse("Service unavailable", 503);
     return NextResponse.json({ received: true }, { headers: noStore });
   } catch {

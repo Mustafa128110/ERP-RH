@@ -1,8 +1,9 @@
 "use server";
 import { withReadSnapshot } from "@/lib/db/read-snapshot";
+import { mergeProductReferences } from "@/lib/queries/product-merge";
 import { recordReferences } from "@/lib/queries/record-references";
 
-import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { commandContext } from "@/lib/db/command-context";
@@ -12,7 +13,6 @@ import {
   companies,
   documentLines,
   inventoryTransactions,
-  itemImages,
   itemUnitConversionRules,
   items,
   locations,
@@ -1207,39 +1207,13 @@ export async function mergeProducts(
 
   try {
     await db.transaction(async (tx) => {
-      // inventory_transactions hangs off document_lines, not items, so moving the
-      // lines moves the stock movements with them — on-hand and valuation come
-      // out the same, just under one product.
-      await tx.update(documentLines).set({ itemId: survivorId }).where(inArray(documentLines.itemId, loserIds));
-
-      // Rules are reusable. Keep every assignment represented by a loser on the
-      // survivor (once), then remove only the loser assignments — definitions
-      // remain available to every other product that uses them.
-      await tx.execute(sql`
-        INSERT INTO item_unit_conversion_rules (item_id, rule_id)
-        SELECT ${survivorId}::uuid, rule_id
-        FROM item_unit_conversion_rules
-        WHERE item_id IN (${sql.join(loserIds.map((id) => sql`${id}::uuid`), sql`, `)})
-        ON CONFLICT (item_id, rule_id) DO NOTHING
-      `);
-      await tx.delete(itemUnitConversionRules).where(inArray(itemUnitConversionRules.itemId, loserIds));
-
-      // item_images.item_id is ON DELETE CASCADE, so these would be thrown away
-      // with the row rather than kept. isPrimary is cleared on the way over — the
-      // survivor's own primary image stays the primary one.
-      await tx.update(itemImages).set({ itemId: survivorId, isPrimary: false }).where(inArray(itemImages.itemId, loserIds));
-
-      // Losers go first, then the survivor is renamed. The other order fails when
-      // the SKU being kept is one of theirs — items is UNIQUE(company_id, sku),
-      // and the row still holding it would not have been deleted yet.
-      await tx.delete(items).where(and(inArray(items.id, loserIds), ne(items.id, survivorId)));
-      await tx.update(items).set({ name: name.trim(), sku }).where(eq(items.id, survivorId));
+      await mergeProductReferences(tx, survivorId, loserIds, name, sku);
     });
   } catch (e) {
     return { error: describeDbError(e, "Can't merge — that SKU is already used by another product in this company, or one of these rows is still referenced elsewhere.") };
   }
 
-  await invalidateLookups(CACHE.items);
+  await invalidateLookups(CACHE.items, CACHE.settings);
   await invalidateReads(...READS);
   revalidatePath("/inventory/products");
   revalidatePath("/inventory/stock");

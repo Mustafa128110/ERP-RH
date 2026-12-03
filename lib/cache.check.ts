@@ -113,6 +113,7 @@ async function checkPrimitive() {
 // documents and expenses are here because linking a cheque to either is what
 // makes it stop being "available".
 const TABLE_TO_KEY: Record<string, string> = {
+  settings: "settings",
   contactLedgers: "contactLedgers",
   salesChannels: "salesChannels",
   companies: "companies",
@@ -152,13 +153,23 @@ const TABLE_TO_KEY: Record<string, string> = {
 const EXEMPT = new Set(["settlement.ts", "resolve-refs.ts", "guard.ts"]);
 
 const WRITE_RE = /\.(?:insert|update|delete)\((\w+)\)/g;
+// These helpers run inside their caller's transaction; the caller owns cache
+// invalidation. Keep their writes in coverage after extracting runnable SQL.
+const QUERY_WRITERS: Record<string, string[]> = { "products.ts": ["product-merge"] };
 
 function actionFiles() {
   const dir = path.join(process.cwd(), "lib/actions");
   return fs
     .readdirSync(dir)
     .filter((file) => file.endsWith(".ts") && !file.endsWith(".check.ts"))
-    .map((file) => ({ file, src: fs.readFileSync(path.join(dir, file), "utf8") }));
+    .map((file) => {
+      const src = fs.readFileSync(path.join(dir, file), "utf8");
+      const helpers = (QUERY_WRITERS[file] ?? []).map(name => {
+        assert.ok(src.includes(`@/lib/queries/${name}`), `${file} no longer delegates writes to ${name}; update QUERY_WRITERS`);
+        return fs.readFileSync(path.join(process.cwd(), `lib/queries/${name}.ts`), "utf8");
+      });
+      return { file, src, writes: [src, ...helpers].join("\n") };
+    });
 }
 
 function writtenTables(src: string) {
@@ -169,11 +180,11 @@ function checkInvalidationCoverage() {
   let gaps = 0;
   let checked = 0;
 
-  for (const { file, src } of actionFiles()) {
+  for (const { file, src, writes } of actionFiles()) {
     if (EXEMPT.has(file)) continue;
 
     // Only mutations count — a bare select never invalidates anything.
-    const written = new Set([...writtenTables(src)].map((table) => TABLE_TO_KEY[table]).filter(Boolean));
+    const written = new Set([...writtenTables(writes)].map((table) => TABLE_TO_KEY[table]).filter(Boolean));
     if (written.size === 0) continue;
     checked++;
 
@@ -248,7 +259,7 @@ function checkReadDomainCoverage() {
   let gaps = 0;
   let checked = 0;
 
-  for (const { file, src } of actionFiles()) {
+  for (const { file, src, writes } of actionFiles()) {
     if (EXEMPT.has(file)) continue;
 
     // Which documents this file can be writing. A file that names no code at all
@@ -257,7 +268,7 @@ function checkReadDomainCoverage() {
     const literals = new Set(allCodes.filter((code) => src.includes(`"${code}"`)));
     const required = new Set<ReadDomain>();
 
-    for (const table of writtenTables(src)) {
+    for (const table of writtenTables(writes)) {
       for (const domain of byTable.get(table) ?? []) {
         if (DOCUMENT_TABLES.has(table)) {
           const codes = READ_DOCUMENT_TYPES[domain];
@@ -302,7 +313,7 @@ function checkReadDomainCoverage() {
 // report that table as unreachable.
 function checkDomainMapsAreCurrent() {
   const written = new Set<string>();
-  for (const { src } of actionFiles()) for (const table of writtenTables(src)) written.add(table);
+  for (const { writes } of actionFiles()) for (const table of writtenTables(writes)) written.add(table);
 
   const unwritten = [...new Set(Object.values(READ_DEPENDS_ON).flat())].filter((table) => !written.has(table)).sort();
   assert.deepEqual(unwritten, [], `READ_DEPENDS_ON names table(s) no action writes: ${unwritten.join(", ")}`);

@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { choiceSelection, clarifyDraft, mergeDraft, validDate } from "./conversation";
+import { CONTRACTS, contractArguments } from "./contracts";
+import { bestMatches, rankedMatches } from "./match";
+import { receiptPages, renderReceipt } from "./receipt-image";
+import { snapshotFields } from "./form-snapshot";
+import { formatRetrieval } from "./format-records";
+
+async function main() {
+  const draft = mergeDraft(null, "create_sale", { customer: "Ahmed", lines: [{ item: "Steel Shovel", quantity: 2 }] });
+  const staged = mergeDraft(null, "collect_details", { lines: [{ item: "Steel Shovel", quantity: 2 }] });
+  assert.equal((mergeDraft(staged, "create_sale", { customer: "QA Customer" }).args.lines as unknown[]).length, 1, "items collected before choosing an operation survive the intent change");
+  assert.deepEqual(mergeDraft(draft, "create_sale", { date: "2026-12-03", lines: [] }).args.lines, draft.args.lines);
+  assert.equal(mergeDraft(draft, "record_expense", { amount: "30" }).args.customer, undefined);
+  const next = mergeDraft(draft, "create_sale", { lines: [{ item: "Screwdriver", quantity: 3 }] });
+  assert.equal((next.args.lines as unknown[]).length, 2, "new messages must preserve earlier items");
+  const priced = clarifyDraft("20", next, { field: "unitPrice", lineIndex: 0 }, "2026-12-03")!;
+  assert.equal((priced.args.lines as { quantity: number; unitPrice: number }[])[0].unitPrice, 20);
+  const dated = clarifyDraft("today", priced, { field: "date" }, "2026-12-03")!;
+  assert.equal(dated.args.date, "2026-12-03"); assert.equal(dated.args.customer, "Ahmed");
+  assert.equal((dated.args.lines as unknown[]).length, 2);
+  assert.equal(validDate("2026-02-30"), false); assert.equal(validDate("2026-12-03"), true); assert.equal(validDate(""), false);
+  const choice = { tool: "item_rates", argument: "item", options: [{ id: "a", name: "Shovel", label: "Shovel [RH-12]" }, { id: "b", name: "Shovel", label: "Shovel [RH-13]" }], query: "shoval", offset: 0 };
+  assert.equal(choiceSelection("2", choice)?.args.selectedId, "b");
+  assert.equal(choiceSelection("rh-12", choice)?.args.selectedId, "a");
+  assert.equal(choiceSelection("Shovel", choice), null, "duplicate names require SKU or number");
+  assert.equal(choiceSelection("more", choice)?.args.offset, 2);
+  assert.deepEqual(rankedMatches("shoval", ["Steel Shovel", "Screwdriver"], String), ["Steel Shovel"]);
+  assert.deepEqual(bestMatches("Driver 10", ["Driver 100", "Driver 12"], String), []);
+  assert.deepEqual(rankedMatches("بیلچہ", ["بیلچہ لوہا", "ہتھوڑا"], String), ["بیلچہ لوہا"]);
+  assert.ok(Object.keys(CONTRACTS).length > 150);
+  assert.equal(contractArguments("sales.getSale", {}).error, "What is documentId?");
+  assert.ok(contractArguments("not-an-operation", {}).error);
+  assert.ok(contractArguments("payments.createPayment", { direction: "invented" }).error);
+  const saleFields = snapshotFields("sales.updateSale", { documentDate: "2026-12-03", salePaidMode: "partial", isPaid: false, paidAmount: "50", lines: [{ itemId: "fixture", quantity: "2", unitPrice: "100" }] });
+  assert.equal(saleFields.isPaid, "partial"); assert.equal(saleFields.paidAmount, "50");
+  assert.equal(JSON.parse(saleFields.linesJson)[0].quantity, "2");
+  assert.equal(snapshotFields("contacts.updateContact", { isActive: true, phone: "123", email: null }).phone, "123");
+  assert.match(formatRetrieval({ total: 0, offset: 0, nextOffset: null, records: [] }), /0 matching/);
+  assert.match(formatRetrieval({ total: 1, offset: 0, nextOffset: null, records: [{ name: "QA record", amount: 0 }] }), /QA record/);
+  const pages = receiptPages({ title: '<script>" &', subtitle: "2026-12-03", lines: Array.from({ length: 80 }, (_, i) => `Item ${i}`) });
+  assert.equal(pages.length, 3); assert.ok(!pages[0].includes("<script>")); assert.ok(pages[2].includes("Item 79"));
+  const [png] = await renderReceipt({ title: "Payment received", subtitle: "QA image only", lines: ["Amount: Rs. 120"] });
+  assert.equal(png.subarray(1, 4).toString(), "PNG");
+  console.log("WhatsApp draft, date, choice, typo, identifier, contract and receipt image checks passed");
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

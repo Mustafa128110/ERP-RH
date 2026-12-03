@@ -1,5 +1,6 @@
 const FILLER = new Set([
   "a", "all", "any", "available", "containing", "find", "for", "give", "item", "items", "list", "me", "named", "of", "please", "product", "products", "show", "the", "with",
+  "ka", "ki", "ke", "zara", "batao", "batain", "kya", "hai", "hy",
 ]);
 
 function singular(word: string) {
@@ -12,7 +13,8 @@ function singular(word: string) {
 function words(text: string, removeFiller = false) {
   return text
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
+    .normalize("NFKC")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
     .split(/\s+/)
     .filter(Boolean)
@@ -36,6 +38,8 @@ function distance(left: string, right: string) {
 
 function tokenScore(query: string, candidate: string) {
   if (query === candidate) return 30;
+  // Model numbers and sizes are identifiers: 10 mm must never become 100 mm.
+  if (/\d/.test(query) || /\d/.test(candidate)) return 0;
   if (candidate.startsWith(query) || query.startsWith(candidate)) return 22;
   if (candidate.includes(query) || query.includes(candidate)) return 16;
   const tolerance = query.length >= 8 ? 2 : query.length >= 4 ? 1 : 0;

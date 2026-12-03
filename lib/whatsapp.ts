@@ -30,3 +30,21 @@ export async function sendWhatsAppText(to: string, body: string): Promise<{ ok: 
     return { ok: false, error: "WhatsApp could not be reached." };
   }
 }
+
+// Upload directly to Meta: receipts never need a public media URL.
+export async function sendWhatsAppImage(to: string, png: Uint8Array, caption: string): Promise<{ ok: boolean; error?: string }> {
+  const phoneNumberId = credential("WHATSAPP_PHONE_NUMBER_ID"), accessToken = credential("WHATSAPP_ACCESS_TOKEN");
+  if (!phoneNumberId || !accessToken) return { ok: false, error: "The WhatsApp provider is not configured." };
+  try {
+    const upload = new FormData();
+    upload.set("messaging_product", "whatsapp");
+    upload.set("type", "image/png");
+    upload.set("file", new Blob([new Uint8Array(png)], { type: "image/png" }), "receipt.png");
+    const base = `https://graph.facebook.com/${API_VERSION}/${phoneNumberId}`;
+    const response = await fetch(`${base}/media`, { method: "POST", headers: { Authorization: `Bearer ${accessToken}` }, body: upload, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const media = await response.json() as { id?: string };
+    if (!response.ok || !media.id) return { ok: false, error: "The receipt image could not be uploaded." };
+    const sent = await fetch(`${base}/messages`, { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" }, body: JSON.stringify({ messaging_product: "whatsapp", to, type: "image", image: { id: media.id, caption: caption.slice(0, 1024) } }), signal: AbortSignal.timeout(TIMEOUT_MS) });
+    return sent.ok ? { ok: true } : { ok: false, error: "The receipt image could not be sent." };
+  } catch { return { ok: false, error: "The receipt service could not be reached." }; }
+}

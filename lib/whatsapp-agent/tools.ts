@@ -2,25 +2,29 @@ import { getChannels } from "@/lib/queries/channels";
 import { entryChannel } from "@/lib/sale-constants";
 import "server-only";
 import { getSession } from "@/lib/auth/session";
-import { getScopeCompanyIds } from "@/lib/auth/scope";
-import { listLedgerBalances } from "@/lib/actions/ledger";
+import { getPartyLedger, listLedgerBalances } from "@/lib/actions/ledger";
 import { runReport } from "@/lib/actions/reports";
 import { listSales } from "@/lib/actions/sales";
+import { listProductsWithRates } from "@/lib/actions/products";
 import { listStockLevels } from "@/lib/actions/stock";
-import { money, qty, todayISO } from "@/lib/format";
+import { money, qty } from "@/lib/format";
 import { isReportSlug, REPORT_TYPES, type ReportSlug } from "@/lib/report-constants";
-import { queryProductRates } from "@/lib/queries/products";
 import { resolveDocumentTax } from "@/lib/queries/document-tax";
-import { getBankAccountOptions, getCashAccountOptions, getCompanies, getContactOptions, getDocumentTypes, getExpenseCategories, getItemOptions, getLocations } from "@/lib/queries/lookups";
+import { getBankAccountOptions, getCashAccountOptions, getCompanies, getContactOptions, getDocumentTypes, getExpenseCategories, getItemOptions, getLocations, getUnits } from "@/lib/queries/lookups";
 import { bestMatches, chooseFrom, rankedMatches } from "./match";
-import type { PendingDraft } from "./state";
+import type { PendingDraft, OutboundReply } from "./state";
+import type { ItemChoice, Clarification } from "./conversation";
+import { validDate } from "./conversation";
+import type { CommandValue } from "@/lib/command-protocol";
 import { OPERATION_ID_FIELD } from "@/lib/operation-constants";
 import { DUPLICATE_OPERATION_MESSAGE } from "@/lib/operation-constants";
 import { createHash } from "node:crypto";
 import { executeCommand } from "@/lib/command-executor";
 import { encodeArgument } from "@/lib/command-protocol";
+import { decodeArgument } from "@/lib/command-protocol";
+import { CONTRACTS } from "./contracts";
 
-export type ToolResult = { reply: string } | { draft: { tool: string; fields: Record<string, string>; confirmation: string } };
+export type ToolResult = { reply: string; choice?: ItemChoice; awaiting?: Clarification; proof?: OutboundReply["proof"] } | { draft: { tool: string; fields: Record<string, string>; confirmation: string; action?: string; args?: CommandValue[]; revisions?: Record<string, string> } };
 export type ToolArgs = Record<string, unknown>;
 
 export type ToolDeclaration = {
@@ -29,10 +33,9 @@ export type ToolDeclaration = {
   parameters: { type: "object"; properties: Record<string, unknown>; required?: string[] };
 };
 
-type Tool = ToolDeclaration & { run: (args: ToolArgs) => Promise<ToolResult> };
+type Tool = { name: string; run: (args: ToolArgs) => Promise<ToolResult> };
 const LIST_LIMIT = 8;
-const str = (description: string) => ({ type: "string", description });
-const dateOf = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : todayISO();
+const dateOf = (value: string) => validDate(value) ? value : ask("What date should I use? Send YYYY-MM-DD, or say today.", { field: "date" });
 const text = (args: ToolArgs, name: string) => typeof args[name] === "string" ? args[name].trim() : "";
 const form = (fields: Record<string, string>) => {
   const output = new FormData();
@@ -40,8 +43,8 @@ const form = (fields: Record<string, string>) => {
   return output;
 };
 
-class Ask extends Error {}
-function ask(message: string): never { throw new Ask(message); }
+class Ask extends Error { constructor(message: string, readonly awaiting?: Clarification) { super(message); } }
+function ask(message: string, awaiting?: Clarification): never { throw new Ask(message, awaiting); }
 
 async function resolveCompany() {
   const rows = await getCompanies();
@@ -54,42 +57,54 @@ async function resolveSalesChannel(name: string) {
   const id = entryChannel(rows, "all");
   const hits = name ? bestMatches(name, rows, (channel) => channel.name) : rows.filter((channel) => channel.id === id);
   if (hits.length === 1) return hits[0];
-  if (hits.length > 1) ask(chooseFrom("channel", hits.map((channel) => channel.name)));
+  if (hits.length > 1) ask(chooseFrom("channel", hits.map((channel) => channel.name)), { field: "channel", options: hits.map(row => row.name) });
   ask(name ? `No available channel matches "${name}".` : "No channel is available for new entries. Ask an administrator to check Settings.");
 }
 
-async function resolveContact(companyId: string, name: string) {
-  if (!name) ask("Which customer or supplier?");
+async function resolveContact(companyId: string, name: string, field = "contact") {
+  if (!name) ask("Which customer or supplier?", { field });
   const rows = (await getContactOptions()).filter((row) => !row.companyId || row.companyId === companyId);
   const hits = bestMatches(name, rows, (row) => row.displayName);
   if (hits.length === 1) return hits[0];
-  if (hits.length > 1) ask(chooseFrom("contact", hits.map((row) => row.displayName)));
+  if (hits.length > 1) ask(chooseFrom("contact", hits.map((row) => row.displayName)), { field, options: hits.map(row => row.displayName) });
   ask(`No existing contact matches "${name}". Add it in the ERP first.`);
 }
 
-type AgentLine = { item: string; quantity: number; unitPrice: number };
+type AgentLine = { item: string; quantity: number; unitPrice?: number; unit?: string };
 function readLines(args: ToolArgs): AgentLine[] {
   const value = args.lines;
   if (!Array.isArray(value) || value.length === 0) ask("Items? Send: quantity, item, price.");
-  return value.map((row) => {
+  return value.map((row, lineIndex) => {
     if (!row || typeof row !== "object") ask("Items? Send: quantity, item, price.");
     const candidate = row as Record<string, unknown>;
     const item = typeof candidate.item === "string" ? candidate.item.trim() : "";
     const quantity = Number(candidate.quantity);
-    const unitPrice = Number(candidate.unitPrice);
+    const unitPrice = candidate.unitPrice === undefined || candidate.unitPrice === null || candidate.unitPrice === "" ? undefined : Number(candidate.unitPrice);
     if (!item) ask("Which item?");
-    if (!Number.isFinite(quantity) || quantity <= 0) ask(`Quantity for ${item}?`);
-    if (!Number.isFinite(unitPrice) || unitPrice < 0) ask(`Price for ${item}?`);
-    return { item, quantity, unitPrice };
+    if (!Number.isFinite(quantity) || quantity <= 0) ask(`Quantity for ${item}?`, { field: "quantity", lineIndex });
+    if (unitPrice !== undefined && (!Number.isFinite(unitPrice) || unitPrice < 0)) ask(`Price for ${item}?`, { field: "unitPrice", lineIndex });
+    return { item, quantity, unitPrice, unit: typeof candidate.unit === "string" ? candidate.unit : undefined };
   });
 }
 
-async function resolveLines(companyId: string, lines: AgentLine[]) {
-  const options = (await getItemOptions()).filter((row) => row.companyId === companyId);
-  return lines.map((line) => {
-    const hits = bestMatches(line.item, options, (row) => row.name);
-    if (hits.length === 1) return { ...line, itemId: hits[0].id, itemName: hits[0].name };
-    if (hits.length > 1) ask(chooseFrom("item", hits.map((row) => row.name)));
+async function resolveLines(companyId: string, lines: AgentLine[], purchase = false) {
+  const [allOptions, units] = await Promise.all([getItemOptions(), getUnits()]);
+  const options = allOptions.filter((row) => row.companyId === companyId);
+  return lines.map((line, lineIndex) => {
+    const hits = bestMatches(line.item, options, (row) => `${row.name} [${row.sku}]`);
+    if (hits.length === 1) {
+      const item = hits[0];
+      const unitHits = line.unit ? bestMatches(line.unit, units, row => `${row.name} ${row.symbol ?? ""}`) : units.filter(row => row.id === item.baseUnitId);
+      if (line.unit && unitHits.length !== 1) ask(chooseFrom("unit", unitHits.map(row => row.name)), { field: "unit", options: unitHits.map(row => row.name), lineIndex });
+      const unit = unitHits[0];
+      // Stored defaults are prices per base unit. Never reuse that price for a
+      // dozen/carton without an explicit price supplied for the chosen unit.
+      const defaultRate = purchase ? item.rate : item.salesRate;
+      const unitPrice = line.unitPrice ?? ((!unit || unit.id === item.baseUnitId) && defaultRate !== null ? Number(defaultRate) : undefined);
+      if (unitPrice === undefined || !Number.isFinite(unitPrice)) ask(`Price per ${unit?.name ?? "unit"} for ${item.name}?`, { field: "unitPrice", lineIndex });
+      return { ...line, unitPrice, itemId: item.id, itemName: item.name, unitId: unit?.id ?? "", unitName: unit?.name ?? "" };
+    }
+    if (hits.length > 1) ask(chooseFrom("item", hits.map((row) => `${row.name} [${row.sku}]`)), { field: "item", options: hits.map(row => `${row.name} [${row.sku}]`), lineIndex });
     ask(`No existing item matches "${line.item}". Add it in the ERP first.`);
   });
 }
@@ -97,7 +112,7 @@ async function resolveLines(companyId: string, lines: AgentLine[]) {
 async function resolveSettlement(companyId: string, raw: string, required: boolean) {
   const wanted = raw.toLowerCase();
   if (!wanted || /^(credit|udhaar|unpaid)$/.test(wanted)) {
-    if (required) ask("Say cash or name the bank account.");
+    if (required) ask("Say cash or name the bank account.", { field: "payment" });
     return null;
   }
   if (/^(cash|nakad|nagad)$/.test(wanted)) {
@@ -109,57 +124,66 @@ async function resolveSettlement(companyId: string, raw: string, required: boole
   const rows = (await getBankAccountOptions()).filter((row) => row.companyId === companyId);
   const hits = bestMatches(raw, rows, (row) => row.name);
   if (hits.length === 1) return { type: "account", field: "bankAccountId", id: hits[0].id, label: hits[0].name } as const;
-  if (hits.length > 1) ask(chooseFrom("account", hits.map((row) => row.name)));
+  if (hits.length > 1) ask(chooseFrom("account", hits.map((row) => row.name)), { field: "payment", options: hits.map(row => row.name) });
   ask(`No account matches "${raw}".`);
 }
 
-async function itemRates(query: string): Promise<ToolResult> {
-  const rows = await queryProductRates(await getScopeCompanyIds());
-  const hits = rankedMatches(query, rows, (row) => row.name);
-  if (hits.length === 0) return { reply: `Nothing matches "${query}".` };
-  if (hits.length > 1) {
-    const shown = hits.slice(0, LIST_LIMIT);
-    return { reply: [
-      `*${hits.length} items*`,
-      ...shown.map((item) => `• ${item.name} — Sale ${item.salesRate ? money(item.salesRate) : "—"} · Buy ${item.purchaseRate1 ? money(item.purchaseRate1) : "—"} · Stock ${qty(item.onHand ?? 0)}`),
-      ...(hits.length > shown.length ? [`+${hits.length - shown.length} more. Narrow the name.`] : []),
-    ].join("\n") };
+async function itemRates(query: string, args: ToolArgs = {}, stockOnly = false): Promise<ToolResult> {
+  const rows = await listProductsWithRates();
+  if (typeof args.selectedId === "string") {
+    // Selection IDs come from the server-held menu, then get checked again
+    // against this live authorized catalogue, never against a stale price.
+    const chosen = rows.find(row => row.id === args.selectedId);
+    if (!chosen) return { reply: "That item is no longer available. Search again." };
+    query = chosen.name;
   }
-  const item = hits[0];
-  const purchase = [item.purchaseRate1, item.purchaseRate2, item.purchaseRate3].filter(Boolean).map((value) => money(value!));
-  return { reply: [`*${item.name}*`, `Sale ${item.salesRate ? money(item.salesRate) : "—"} · Buy ${purchase[0] ?? "—"} · Stock ${qty(item.onHand ?? 0)}`].join("\n") };
-}
-
-async function itemStock(query: string): Promise<ToolResult> {
-  const rows = await listStockLevels();
-  const hits = rankedMatches(query, rows, (row) => row.itemName);
-  if (hits.length === 0) return { reply: `Nothing in stock matches "${query}".` };
-  if (hits.length > 1) {
-    const shown = hits.slice(0, LIST_LIMIT);
-    return { reply: [
-      `*${hits.length} items*`,
-      ...shown.map((item) => `• ${item.itemName} — ${item.unitTotals.map((unit) => `${qty(unit.onHand)} ${unit.unit}`).join(", ") || "0"}`),
-      ...(hits.length > shown.length ? [`+${hits.length - shown.length} more. Narrow the name.`] : []),
-    ].join("\n") };
+  const nameHits = bestMatches(query, rows, row => row.name, rows.length);
+  const exact = nameHits.length === 1 && nameHits[0].name.toLowerCase() === query.toLowerCase();
+  const hits = exact ? nameHits : rankedMatches(query, rows, row => `${row.name} ${row.sku} ${row.category ?? ""} ${row.brand ?? ""}`);
+  if (!hits.length) return { reply: `Nothing matches "${query}".` };
+  const selected = typeof args.selectedId === "string" ? hits.find(row => row.id === args.selectedId) : hits.length === 1 ? hits[0] : undefined;
+  if (!selected) {
+    const sorted = [...hits].sort((a, b) => (a.category ?? "Uncategorised").localeCompare(b.category ?? "Uncategorised") || a.name.localeCompare(b.name) || a.sku.localeCompare(b.sku));
+    const offset = Math.min(Math.max(0, Math.floor(Number(args.offset) || 0)), Math.max(0, sorted.length - 1));
+    const shown = sorted.slice(offset, offset + LIST_LIMIT);
+    const options = shown.map(row => ({ id: row.id, name: row.name, label: `${row.name} [${row.sku}]` }));
+    let category = "";
+    const lines = shown.flatMap((row, index) => {
+      const heading = row.category ?? "Uncategorised";
+      const prefix = heading === category ? [] : [`*${heading}*`]; category = heading;
+      return [...prefix, `${index + 1}. ${options[index].label}${row.brand ? ` · ${row.brand}` : ""}`];
+    });
+    return { reply: [`*${hits.length} matching items* (${offset + 1}–${offset + shown.length})`, ...lines, "", "Which one? Reply with its number, SKU or full name.", ...(offset + shown.length < hits.length ? ["Reply *more* for the next page."] : [])].join("\n"), choice: { tool: stockOnly ? "item_stock" : "item_rates", argument: "item", options, query, offset } };
   }
-  const item = hits[0];
-  return { reply: [`*${item.itemName}* — ${item.unitTotals.map((unit) => `${qty(unit.onHand)} ${unit.unit}`).join(", ") || "0"}`, ...item.breakdown.slice(0, 4).map((row) => `• ${row.location}: ${qty(row.onHand)} ${row.unit}`)].join("\n") };
+  if (stockOnly) {
+    const stock = (await listStockLevels()).find(row => row.itemId === selected.id);
+    return { reply: [`*${selected.name}* [${selected.sku}]`, `Category: ${selected.category ?? "Uncategorised"}${selected.brand ? ` · Brand: ${selected.brand}` : ""}`, ...(stock ? stock.breakdown.map(row => `• ${row.location}: ${qty(row.onHand)} ${row.unit}`) : ["No stock movements."]), `Total: ${stock?.unitTotals.map(row => `${qty(row.onHand)} ${row.unit}`).join(", ") || "0"}`].join("\n") };
+  }
+  return { reply: [`*${selected.name}* [${selected.sku}]`, `Category: ${selected.category ?? "Uncategorised"}${selected.brand ? ` · Brand: ${selected.brand}` : ""}`, `Sale rate: ${selected.salesRate !== null ? money(selected.salesRate) : "No recorded sale rate"}`, ...[selected.purchaseRate1, selected.purchaseRate2, selected.purchaseRate3].map((rate, i) => `Purchase rate ${i + 1}: ${rate !== null ? money(rate) : "No recorded rate"}`), `Stock: ${qty(selected.onHand ?? 0)} (base unit)`].join("\n") };
 }
 
 async function balance(query: string): Promise<ToolResult> {
   const rows = await listLedgerBalances();
   const hits = rankedMatches(query, rows, (row) => row.displayName);
   if (hits.length === 0) return { reply: `No balance matches "${query}".` };
-  if (hits.length > 1) return { reply: hits.slice(0, LIST_LIMIT).map((row) => `• ${row.displayName} — ${row.balance > 0 ? `owes us ${money(row.balance)}` : row.balance < 0 ? `we owe ${money(-row.balance)}` : "settled"}`).join("\n") };
+  if (hits.length > 1) return { reply: hits.slice(0, LIST_LIMIT).map((row) => `• ${row.displayName} — ${row.balance > 0 ? `owes us ${money(row.balance)}` : row.balance < 0 ? `we owe ${money(row.balance)}` : "settled"}`).join("\n") };
   const row = hits[0];
-  const statement = row.balance > 0 ? `They owe us ${money(row.balance)}` : row.balance < 0 ? `We owe them ${money(-row.balance)}` : "Settled — nothing outstanding";
+  const statement = row.balance > 0 ? `They owe us ${money(row.balance)}` : row.balance < 0 ? `We owe them ${money(row.balance)}` : "Settled — nothing outstanding";
   return { reply: `*${row.displayName}* (${row.company})\n${statement}` };
+}
+
+async function partyLedger(query: string): Promise<ToolResult> {
+  const company = await resolveCompany();
+  const contact = await resolveContact(company.id, query);
+  const ledger = await getPartyLedger(contact.id, company.id);
+  if (!ledger) return { reply: "No ledger is available for that contact." };
+  return { reply: [`*${ledger.displayName} — ledger*`, `Opening: ${money(ledger.openingBalance)}`, ...ledger.entries.slice(0, 8).map(row => `${row.date} · ${row.reference ?? row.type}: debit ${money(row.debit)}, credit ${money(row.credit)}${row.balance !== undefined ? `, balance ${money(row.balance)}` : ""}`), ...(ledger.entries.length > 8 ? [`The attached statement contains all ${ledger.entries.length} entries.`] : [])].join("\n"), proof: { kind: "ledger", id: contact.id, companyId: company.id } };
 }
 
 async function dues(): Promise<ToolResult> {
   const rows = (await listLedgerBalances()).filter((row) => row.balance > 0).sort((left, right) => right.balance - left.balance).slice(0, 10);
   if (rows.length === 0) return { reply: "Nothing is outstanding." };
-  return { reply: ["*Outstanding*", ...rows.map((row) => `• ${row.displayName} — ${money(-row.balance)}`), "", `Total shown: ${money(rows.reduce((sum, row) => sum - row.balance, 0))}`].join("\n") };
+  return { reply: ["*Outstanding*", ...rows.map((row) => `• ${row.displayName} — ${money(row.balance)}`), "", `Total shown: ${money(rows.reduce((sum, row) => sum + row.balance, 0))}`].join("\n") };
 }
 
 async function salesSummary(from: string, to: string, label: string): Promise<ToolResult> {
@@ -172,92 +196,97 @@ async function salesSummary(from: string, to: string, label: string): Promise<To
 async function invoiceSummary(number: string): Promise<ToolResult> {
   const row = (await listSales()).find((sale) => sale.number?.toUpperCase() === number.toUpperCase());
   if (!row) return { reply: `No invoice numbered ${number}.` };
-  return { reply: [`*${row.number}* — ${row.customer ?? "Walk-in"}`, row.documentDate, ...(row.items ?? []).map((line) => `• ${qty(line.quantity)} × ${line.itemName} = ${money(line.lineTotal)}`), "", `Total ${money(row.grandTotal ?? 0)}`].join("\n") };
+  return { reply: [`*${row.number}* — ${row.customer ?? "Walk-in"}`, row.documentDate, ...(row.items ?? []).map((line) => `• ${qty(line.quantity)} × ${line.itemName} = ${money(line.lineTotal)}`), "", `Total ${money(row.grandTotal ?? 0)}`].join("\n"), proof: { kind: "document", id: row.id } };
 }
 
 async function draftSale(args: ToolArgs): Promise<ToolResult> {
+  const date = dateOf(text(args, "date"));
   const company = await resolveCompany();
   const channel = await resolveSalesChannel(text(args, "channel"));
-  const contact = await resolveContact(company.id, text(args, "customer"));
+  const contact = await resolveContact(company.id, text(args, "customer"), "customer");
   const lines = await resolveLines(company.id, readLines(args));
   const settlement = await resolveSettlement(company.id, text(args, "payment"), false);
   const tax = await resolveDocumentTax(company.id, null, lines.map((line) => ({ itemId: line.itemId, lineTotal: line.quantity * line.unitPrice })), 0, 0);
   const fields: Record<string, string> = {
     saleType: channel.id, companyId: company.id,
-    documentDate: dateOf(text(args, "date")),
+    documentDate: date,
     contactId: contact.id,
-    linesJson: JSON.stringify(lines.map((line) => ({ itemId: line.itemId, itemName: line.itemName, locationId: "", unitId: "", unitName: "", quantity: String(line.quantity), unitPrice: String(line.unitPrice), unitCost: "" }))),
+    linesJson: JSON.stringify(lines.map((line) => ({ itemId: line.itemId, itemName: line.itemName, locationId: "", unitId: line.unitId, unitName: line.unitName, quantity: String(line.quantity), unitPrice: String(line.unitPrice), unitCost: "" }))),
     isPaid: settlement ? "yes" : "no",
     settlementType: settlement?.type ?? "",
     ...(settlement ? { [settlement.field]: settlement.id } : {}),
   };
-  return { draft: { tool: "create_sale", fields, confirmation: ["*New sale*", `Customer: ${contact.displayName}`, ...lines.map((line) => `• ${qty(line.quantity)} × ${line.itemName} @ ${money(line.unitPrice)}`), `Total: ${money(tax.grandTotal)}${tax.taxRate ? ` (includes tax ${money(tax.taxTotal)})` : ""}`, settlement ? `Paid: ${settlement.label}` : "On credit", `Channel: ${channel.name}`, "", "Reply *yes* to post it."].join("\n") } };
+  return { draft: { tool: "create_sale", fields, confirmation: ["*New sale*", `Date: ${date}`, `Customer: ${contact.displayName}`, ...lines.map((line) => `• ${qty(line.quantity)} × ${line.itemName} @ ${money(line.unitPrice)}`), `Total: ${money(tax.grandTotal)}${tax.taxRate ? ` (includes tax ${money(tax.taxTotal)})` : ""}`, settlement ? `Paid: ${settlement.label}` : "On credit", `Channel: ${channel.name}`, "", "Reply *yes* to post it."].join("\n") } };
 }
 
 async function draftPayment(direction: "received" | "made", args: ToolArgs): Promise<ToolResult> {
+  const date = dateOf(text(args, "date"));
   const company = await resolveCompany();
   const channel = await resolveSalesChannel(text(args, "channel"));
   const contact = await resolveContact(company.id, text(args, "contact"));
-  const amount = Number(text(args, "amount").replace(/[^0-9.]/g, ""));
-  if (!Number.isFinite(amount) || amount <= 0) ask("How much?");
-  const settlement = await resolveSettlement(company.id, text(args, "payment") || "cash", true);
-  const fields: Record<string, string> = { saleType: channel.id, companyId: company.id, contactId: contact.id, amount: String(amount), paymentDate: dateOf(text(args, "date")), paymentType: settlement!.type, [settlement!.field]: settlement!.id };
-  return { draft: { tool: direction === "received" ? "record_payment_received" : "record_payment_made", fields, confirmation: [`*Payment ${direction}*`, `${direction === "received" ? "From" : "To"}: ${contact.displayName}`, `Amount: ${money(amount)}`, `${direction === "received" ? "Into" : "From"}: ${settlement!.label}`, `Channel: ${channel.name}`, "", "Reply *yes* to post it."].join("\n") } };
+  const amount = Number(text(args, "amount").replace(/^(?:rs\.?|pkr)\s*/i, "").replaceAll(",", ""));
+  if (!Number.isFinite(amount) || amount <= 0) ask("How much?", { field: "amount" });
+  const settlement = await resolveSettlement(company.id, text(args, "payment"), true);
+  const fields: Record<string, string> = { saleType: channel.id, companyId: company.id, contactId: contact.id, amount: String(amount), paymentDate: date, paymentType: settlement!.type, [settlement!.field]: settlement!.id };
+  return { draft: { tool: direction === "received" ? "record_payment_received" : "record_payment_made", fields, confirmation: [`*Payment ${direction}*`, `Date: ${date}`, `${direction === "received" ? "From" : "To"}: ${contact.displayName}`, `Amount: ${money(amount)}`, `${direction === "received" ? "Into" : "From"}: ${settlement!.label}`, `Channel: ${channel.name}`, "", "Reply *yes* to post it."].join("\n") } };
 }
 
 async function draftExpense(args: ToolArgs): Promise<ToolResult> {
+  const date = dateOf(text(args, "date"));
   const company = await resolveCompany();
   const channel = await resolveSalesChannel(text(args,"channel"));
   const categoryName = text(args, "category");
-  if (!categoryName) ask("Which expense category?");
+  if (!categoryName) ask("Which expense category?", { field: "category" });
   const categories = (await getExpenseCategories()).filter((row) => row.companyId === company.id);
   const hits = bestMatches(categoryName, categories, (row) => row.name);
   if (hits.length === 0) ask(`No existing expense category matches "${categoryName}".`);
-  if (hits.length > 1) ask(chooseFrom("expense category", hits.map((row) => row.name)));
-  const amount = Number(text(args, "amount").replace(/[^0-9.]/g, ""));
-  if (!Number.isFinite(amount) || amount <= 0) ask("How much?");
-  const settlement = await resolveSettlement(company.id, text(args, "payment") || "cash", true);
+  if (hits.length > 1) ask(chooseFrom("expense category", hits.map((row) => row.name)), { field: "category", options: hits.map(row => row.name) });
+  const amount = Number(text(args, "amount").replace(/^(?:rs\.?|pkr)\s*/i, "").replaceAll(",", ""));
+  if (!Number.isFinite(amount) || amount <= 0) ask("How much?", { field: "amount" });
+  const settlement = await resolveSettlement(company.id, text(args, "payment"), true);
   const category = hits[0]!;
-  const fields: Record<string, string> = { saleType:channel.id, companyId: company.id, expenseCategoryId: category.id, amount: String(amount), expenseDate: dateOf(text(args, "date")), settlementType: settlement!.type, [settlement!.field]: settlement!.id, notes: text(args, "notes") };
-  return { draft: { tool: "record_expense", fields, confirmation: ["*New expense*", `${category.name} — ${money(amount)}`, `Paid from: ${settlement!.label}`, `Channel: ${channel.name}`, "", "Reply *yes* to post it."].join("\n") } };
+  const fields: Record<string, string> = { saleType:channel.id, companyId: company.id, expenseCategoryId: category.id, amount: String(amount), expenseDate: date, settlementType: settlement!.type, [settlement!.field]: settlement!.id, notes: text(args, "notes") };
+  return { draft: { tool: "record_expense", fields, confirmation: ["*New expense*", `Date: ${date}`, `${category.name} — ${money(amount)}`, `Paid from: ${settlement!.label}`, `Channel: ${channel.name}`, "", "Reply *yes* to post it."].join("\n") } };
 }
 
 async function draftPurchase(args: ToolArgs): Promise<ToolResult> {
+  const date = dateOf(text(args, "date"));
   const company = await resolveCompany();
   const channel = await resolveSalesChannel(text(args, "channel"));
-  const supplier = await resolveContact(company.id, text(args, "supplier"));
-  const lines = await resolveLines(company.id, readLines(args));
+  const supplier = await resolveContact(company.id, text(args, "supplier"), "supplier");
+  const lines = await resolveLines(company.id, readLines(args), true);
   const session = await getSession();
   const locations = (await getLocations()).filter((row) => !session?.warehouseIds.length || session.warehouseIds.includes(row.id));
   const locationHits = bestMatches(text(args, "location"), locations, (row) => row.name);
-  if (locationHits.length !== 1) ask(locationHits.length ? chooseFrom("location", locationHits.map((row) => row.name)) : "Which location received the stock?");
+  if (locationHits.length !== 1) ask(locationHits.length ? chooseFrom("location", locationHits.map((row) => row.name)) : "Which location received the stock?", { field: "location", options: locationHits.length ? locationHits.map(row => row.name) : undefined });
   const types = (await getDocumentTypes()).filter((row) => row.companyId === company.id && row.active && row.affectsPayable);
   const type = types.find((row) => row.code === "PURCHASE_INVOICE") ?? (types.length === 1 ? types[0] : null);
   if (!type) ask("Set up a purchase invoice document type in the ERP first.");
   const settlement = await resolveSettlement(company.id, text(args, "payment"), false);
   const tax = await resolveDocumentTax(company.id, null, lines.map((line) => ({ itemId: line.itemId, lineTotal: line.quantity * line.unitPrice })), 0, 0);
-  const fields: Record<string, string> = { saleType: channel.id, companyId: company.id, documentDate: dateOf(text(args, "date")), contactId: supplier.id, locationId: locationHits[0].id, documentTypeMode: "existing", documentTypeId: String(type.id), linesJson: JSON.stringify(lines.map((line) => ({ itemId: line.itemId, itemName: line.itemName, unitId: "", unitName: "", quantity: String(line.quantity), unitPrice: String(line.unitPrice), unitCost: String(line.unitPrice) }))), isPaid: settlement ? "yes" : "no", settlementType: settlement?.type ?? "", ...(settlement ? { [settlement.field]: settlement.id } : {}) };
-  return { draft: { tool: "create_stock_purchase", fields, confirmation: ["*New stock purchase*", `Supplier: ${supplier.displayName}`, `Location: ${locationHits[0].name}`, ...lines.map((line) => `• ${qty(line.quantity)} × ${line.itemName} @ ${money(line.unitPrice)}`), `Total: ${money(tax.grandTotal)}`, settlement ? `Paid: ${settlement.label}` : "On credit", `Channel: ${channel.name}`, "", "Reply *yes* to post it."].join("\n") } };
+  const fields: Record<string, string> = { saleType: channel.id, companyId: company.id, documentDate: date, contactId: supplier.id, locationId: locationHits[0].id, documentTypeMode: "existing", documentTypeId: String(type.id), linesJson: JSON.stringify(lines.map((line) => ({ itemId: line.itemId, itemName: line.itemName, unitId: line.unitId, unitName: line.unitName, quantity: String(line.quantity), unitPrice: String(line.unitPrice), unitCost: String(line.unitPrice) }))), isPaid: settlement ? "yes" : "no", settlementType: settlement?.type ?? "", ...(settlement ? { [settlement.field]: settlement.id } : {}) };
+  return { draft: { tool: "create_stock_purchase", fields, confirmation: ["*New stock purchase*", `Date: ${date}`, `Supplier: ${supplier.displayName}`, `Location: ${locationHits[0].name}`, ...lines.map((line) => `• ${qty(line.quantity)} × ${line.itemName} @ ${money(line.unitPrice)}`), `Total: ${money(tax.grandTotal)}`, settlement ? `Paid: ${settlement.label}` : "On credit", `Channel: ${channel.name}`, "", "Reply *yes* to post it."].join("\n") } };
 }
 
 const tools: Tool[] = [
-  { name: "search_items", description: "List catalogue products matching a broad, partial, plural or category-like phrase, with short rates and stock. Use for requests like list shovel items or products containing wire.", parameters: { type: "object", properties: { query: str("Meaningful product words only") }, required: ["query"] }, run: (args) => itemRates(text(args, "query")) },
-  { name: "item_rates", description: "Rates and stock for all products matching a partial item phrase; words can occur anywhere and may be plural.", parameters: { type: "object", properties: { item: str("Meaningful product words only") }, required: ["item"] }, run: (args) => itemRates(text(args, "item")) },
-  { name: "item_stock", description: "Stock for all products matching a partial item phrase; words can occur anywhere and may be plural.", parameters: { type: "object", properties: { item: str("Meaningful product words only") }, required: ["item"] }, run: (args) => itemStock(text(args, "item")) },
-  { name: "contact_balance", description: "Balance for a customer or supplier.", parameters: { type: "object", properties: { contact: str("Contact name") }, required: ["contact"] }, run: (args) => balance(text(args, "contact")) },
-  { name: "outstanding_dues", description: "Outstanding customer receivables.", parameters: { type: "object", properties: {} }, run: () => dues() },
-  { name: "sales_summary", description: "Sales total for a date range.", parameters: { type: "object", properties: { from: str("Start YYYY-MM-DD"), to: str("End YYYY-MM-DD") }, required: ["from", "to"] }, run: (args) => { const from = dateOf(text(args, "from")); const to = dateOf(text(args, "to") || from); return salesSummary(from, to, from === to ? `on ${from}` : `${from} to ${to}`); } },
-  { name: "invoice_summary", description: "Summary of an invoice by number.", parameters: { type: "object", properties: { number: str("Invoice number") }, required: ["number"] }, run: (args) => invoiceSummary(text(args, "number")) },
-  { name: "run_report", description: `One ERP report: ${REPORT_TYPES.map((row) => row.slug).join(", ")}.`, parameters: { type: "object", properties: { report: str("Report slug"), from: str("Start YYYY-MM-DD"), to: str("End YYYY-MM-DD") }, required: ["report"] }, run: async (args) => { const report = text(args, "report"); if (!isReportSlug(report)) return { reply: "Which report? " + REPORT_TYPES.map((row) => row.slug).join(", ") }; const result = await runReport(report as ReportSlug, { from: text(args, "from") || undefined, to: text(args, "to") || undefined }); return { reply: result.rows.length ? [`*${result.title}*`, ...result.rows.slice(0, 6).map((row) => result.columns.slice(0, 3).map((column) => String(row[column.key] ?? "—")).join(" · "))].join("\n") : "Nothing in that report." }; } },
-  { name: "create_sale", description: "Start or continue a sale draft. Call with known details even when incomplete; the tool asks the next question. Never posts until exact yes.", parameters: { type: "object", properties: { customer: str("Existing customer, if known"), lines: { type: "array", items: { type: "object", properties: { item: str("Existing item"), quantity: { type: "number" }, unitPrice: { type: "number" } }, required: ["item"] } }, payment: str("cash, bank name or credit"), channel: str("Existing sales channel, if specified"), date: str("YYYY-MM-DD") } }, run: draftSale },
-  { name: "record_payment_received", description: "Start or continue a customer payment-received draft. Call even when incomplete.", parameters: { type: "object", properties: { contact: str("Existing contact, if known"), amount: str("Amount"), payment: str("cash or bank"), channel: str("Existing sales channel, if specified"), date: str("YYYY-MM-DD") } }, run: (args) => draftPayment("received", args) },
-  { name: "record_payment_made", description: "Start or continue a supplier payment-made draft. Call even when incomplete.", parameters: { type: "object", properties: { contact: str("Existing contact, if known"), amount: str("Amount"), payment: str("cash or bank"), channel: str("Existing sales channel, if specified"), date: str("YYYY-MM-DD") } }, run: (args) => draftPayment("made", args) },
-  { name: "record_expense", description: "Start or continue an expense draft. Call even when incomplete.", parameters: { type: "object", properties: { category: str("Existing expense category, if known"), channel: str("Existing sales channel, if specified"), amount: str("Amount"), payment: str("cash or bank"), date: str("YYYY-MM-DD"), notes: str("Optional note") } }, run: draftExpense },
-  { name: "create_stock_purchase", description: "Start or continue a stock purchase draft. Call with known details even when incomplete; the tool asks the next question. Never posts until exact yes.", parameters: { type: "object", properties: { supplier: str("Existing supplier, if known"), lines: { type: "array", items: { type: "object", properties: { item: str("Existing item"), quantity: { type: "number" }, unitPrice: { type: "number" } }, required: ["item"] } }, location: str("Receiving location"), payment: str("cash, bank name or credit"), channel: str("Existing sales channel, if specified"), date: str("YYYY-MM-DD") } }, run: draftPurchase },
-  { name: "unsupported_request", description: "Use when the request is outside the available ERP assistant functions.", parameters: { type: "object", properties: {} }, run: async () => ({ reply: "I can help with rates, stock, balances, dues, sales, invoices, and drafting sales, payments, expenses or stock purchases." }) },
+  { name: "collect_details", run: async args => ({ reply: ({ date: "What date should I use? Send YYYY-MM-DD, or say today.", items: "Which items and quantities?", contact: "Which customer or supplier?", amount: "What amount?", account: "Cash, credit, or which bank account?" } as Record<string, string>)[text(args, "field")] ?? "I’m holding these details. What would you like me to do with them?" }) },
+  { name: "search_items", run: (args) => itemRates(text(args, "query"), args) },
+  { name: "item_rates", run: (args) => itemRates(text(args, "item"), args) },
+  { name: "item_stock", run: (args) => itemRates(text(args, "item"), args, true) },
+  { name: "contact_balance", run: (args) => balance(text(args, "contact")) },
+  { name: "party_ledger", run: args => partyLedger(text(args, "contact")) },
+  { name: "outstanding_dues", run: () => dues() },
+  { name: "sales_summary", run: (args) => { const from = dateOf(text(args, "from")); const to = dateOf(text(args, "to") || from); return salesSummary(from, to, from === to ? `on ${from}` : `${from} to ${to}`); } },
+  { name: "invoice_summary", run: (args) => invoiceSummary(text(args, "number")) },
+  { name: "run_report", run: async (args) => { const report = text(args, "report"); if (!isReportSlug(report)) return { reply: "Which report? " + REPORT_TYPES.map((row) => row.slug).join(", ") }; const result = await runReport(report as ReportSlug, { from: text(args, "from") || undefined, to: text(args, "to") || undefined }); return { reply: result.rows.length ? [`*${result.title}*`, ...result.rows.slice(0, 6).map((row) => result.columns.slice(0, 3).map((column) => String(row[column.key] ?? "—")).join(" · "))].join("\n") : "Nothing in that report." }; } },
+  { name: "create_sale", run: draftSale },
+  { name: "record_payment_received", run: (args) => draftPayment("received", args) },
+  { name: "record_payment_made", run: (args) => draftPayment("made", args) },
+  { name: "record_expense", run: draftExpense },
+  { name: "create_stock_purchase", run: draftPurchase },
+  { name: "unsupported_request", run: async () => ({ reply: "I can help with rates, stock, balances, dues, sales, invoices, and drafting sales, payments, expenses or stock purchases." }) },
 ];
 
-export const TOOL_DECLARATIONS: ToolDeclaration[] = tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
 const byName = new Map(tools.map((tool) => [tool.name, tool]));
 
 export async function runTool(name: string, args: ToolArgs): Promise<ToolResult> {
@@ -265,7 +294,7 @@ export async function runTool(name: string, args: ToolArgs): Promise<ToolResult>
   if (!tool) return { reply: "I cannot do that." };
   if (!(await getSession())) return { reply: "I could not work out who you are." };
   try { return await tool.run(args); } catch (error) {
-    if (error instanceof Ask) return { reply: error.message };
+    if (error instanceof Ask) return { reply: error.message, awaiting: error.awaiting };
     console.error("[whatsapp-agent] tool failed", { tool: name, error: error instanceof Error ? error.message : "unknown" });
     return { reply: "I could not complete that. Try again or use the ERP." };
   }
@@ -274,11 +303,21 @@ export async function runTool(name: string, args: ToolArgs): Promise<ToolResult>
 // Posting remains inside the same guarded Server Actions as the web forms. The
 // WhatsApp layer supplies only an already-reviewed FormData and the idempotency
 // key tied to the inbound provider message.
-export async function commitDraft(draft: PendingDraft): Promise<{ reply: string; outcome: "confirmed" | "refused" | "unknown" }> {
+export async function commitDraft(draft: PendingDraft): Promise<{ reply: string; outcome: "confirmed" | "refused" | "unknown"; proof?: OutboundReply["proof"] }> {
   const fields = { ...draft.fields, [OPERATION_ID_FIELD]: draft.operationId };
   let action: string;
   let args: unknown[];
   switch (draft.tool) {
+    case "prepare_system_action": {
+      if (!draft.action || !CONTRACTS[draft.action]?.write || !draft.args) return { reply: "That operation is unavailable. Start a new draft.", outcome: "refused" };
+      action = draft.action;
+      args = draft.args.map(decodeArgument);
+      CONTRACTS[action].parameters.forEach((parameter, index) => {
+        if (parameter.kind === "form" && args[index] instanceof FormData) (args[index] as FormData).set(OPERATION_ID_FIELD, draft.operationId);
+        if (parameter.name === "operationId") args[index] = draft.operationId;
+      });
+      break;
+    }
     case "create_sale":
       action = "sales.createSale"; args = [null, form(fields)];
       break;
@@ -300,7 +339,9 @@ export async function commitDraft(draft: PendingDraft): Promise<{ reply: string;
   const hex = createHash("sha256").update(draft.operationId).digest("hex").slice(0, 32);
   const id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   const reply = await executeCommand({ id, userId: draft.userId, action, args: args.map(encodeArgument), path: "/whatsapp", label: draft.confirmation,
-    version: 1, createdAt: Date.now(), updatedAt: Date.now(), status: "pending", attempts: 0 }, draft.userId);
+    revisions: draft.revisions, version: 1, createdAt: Date.now(), updatedAt: Date.now(), status: "pending", attempts: 0 }, draft.userId);
   if (reply.result.error === DUPLICATE_OPERATION_MESSAGE) return { reply: "This operation was already saved.", outcome: "confirmed" };
-  return { reply: reply.result.error || "Saved successfully.", outcome: reply.outcome };
+  const recordId = typeof reply.result.id === "string" ? reply.result.id : undefined;
+  const proof: OutboundReply["proof"] = reply.outcome === "confirmed" ? recordId && /^(sales|payments|purchases|expenses|quotations|returns|stock-transfers|stock-adjustments|stock-conversions)\./.test(action) ? { kind: action.startsWith("expenses.") ? "expense" : "document", id: recordId } : { kind: "operation", id } : undefined;
+  return { reply: reply.result.error || `Saved successfully.${recordId ? `\nRecord: ${recordId}` : ""}`, outcome: reply.outcome, ...(proof ? { proof } : {}) };
 }

@@ -261,7 +261,7 @@ function readExpenseForm(formData: FormData) {
   };
 }
 
-export async function createExpense(_prevState: ActionResult | undefined, formData: FormData): Promise<ActionResult> {
+export async function createExpense(_prevState: ActionResult | undefined, formData: FormData): Promise<ActionResult & { id?: string }> {
   return guard("Couldn't save the expense.", async () => {
     const session = await getLiveSession();
 
@@ -278,11 +278,13 @@ export async function createExpense(_prevState: ActionResult | undefined, formDa
     const saleType = await resolveChannel(formData.get("saleType"));
     const operationId = readOperationId(formData);
 
+    let createdId = "";
     await db.transaction(async (tx) => {
       // First statement: claim the operation id, or abort as a duplicate.
       if (!(await claimOperation(tx, operationId))) throw new DuplicateOperationError();
       const categoryId = (await resolveExpenseCategoryId(tx, values.companyId, expenseCategoryId || null, expenseCategoryName))!;
-      await tx.insert(expenses).values({ ...values, saleType, expenseCategoryId: categoryId, createdBy: session.userId });
+      const [created] = await tx.insert(expenses).values({ ...values, saleType, expenseCategoryId: categoryId, createdBy: session.userId }).returning({ id: expenses.id });
+      createdId = created.id;
       await adjustSettlementBalance(tx, "out", values.amount, values.bankAccountId, values.cashAccountId, values.chequeId, 1, values.companyId);
     });
 
@@ -292,8 +294,8 @@ export async function createExpense(_prevState: ActionResult | undefined, formDa
     await invalidateReads(READ_DOMAIN.expenses, READ_DOMAIN.accounts);
     revalidatePath("/expenses");
     revalidatePath("/dashboard");
-    await recordAudit({ action: "create", entity: "expense", summary: expenseCategoryName || "Expense", companyId: values.companyId, detail: `Amount ${values.amount}` });
-    return { success: true };
+    await recordAudit({ action: "create", entity: "expense", entityId: createdId, summary: expenseCategoryName || "Expense", companyId: values.companyId, detail: `Amount ${values.amount}` });
+    return { success: true, id: createdId };
   });
 }
 
