@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { HELP_TEXT, parseCommand } from "./commands";
 import { sessionForWhatsAppNumber, runAsWhatsAppUser } from "./identity";
 import { geminiConfigured, selectTool } from "./gemini";
-import { appendConversation, clearConversation, finishPending, getConversation, releaseInbound, savePending, takePending, type InboundClaim, claimInbound, getContext, saveContext, claimPhone, releasePhone, getOutbound, saveOutbound, invalidatePending, type OutboundReply, type ConversationContext } from "./state";
+import { appendConversation, clearConversation, finishPending, getConversation, releaseInbound, savePending, takePending, hasPending, type InboundClaim, claimInbound, getContext, saveContext, claimPhone, releasePhone, getOutbound, saveOutbound, invalidatePending, type OutboundReply, type ConversationContext } from "./state";
 import { commitDraft, runTool, type ToolResult } from "./tools";
 import { choiceSelection, clarifyDraft, mergeDraft, WRITE_TOOLS } from "./conversation";
 import { prepareSystemAction, systemRetrieval } from "./system-tools";
@@ -11,6 +11,7 @@ import { normalizeWhatsAppNumber } from "./phone";
 import { todayISO } from "@/lib/format";
 import { formatRetrieval, operationLabel } from "./format-records";
 import { fastIntent } from "./intents";
+import { isConfirmationAttempt, withPendingDraft } from "./pending-policy";
 
 export type InboundOutcome = OutboundReply & { retry: boolean };
 
@@ -41,6 +42,8 @@ async function replyForTool(phone: string, userId: string, messageId: string, re
   }
   const saved = await savePending({ phone, userId, operationId: operationId(messageId), ...result.draft });
   context.awaiting = undefined;
+  context.choice = null;
+  context.readDraft = undefined;
   await saveContext(phone, context);
   return { reply: saved ? result.draft.confirmation : "I could not safely hold that draft. Nothing was saved; please try again." };
 }
@@ -75,7 +78,7 @@ export async function handleInboundMessage(message: { id: string; from: string; 
       const command = parseCommand(message.text);
       const context = await getContext(phone, session.userId);
       context.evidence ??= { revisions: {}, names: {} };
-      const toolReply = async (name: string, args: Record<string, unknown>) => {
+      const toolReply = async (name: string, args: Record<string, unknown>) => withPendingDraft(name, () => invalidatePending(phone), async () => {
         if (WRITE_TOOLS.has(name) || name === "collect_details") {
           context.draft = mergeDraft(context.draft, name, args);
           await saveContext(phone, context);
@@ -84,8 +87,8 @@ export async function handleInboundMessage(message: { id: string; from: string; 
         const result = name === "prepare_system_action" ? await prepareSystemAction(args, context.evidence!) : await runTool(name, args);
         modelText = "reply" in result && result.awaiting ? `The ${name} draft needs ${result.awaiting.field}${result.awaiting.lineIndex !== undefined ? ` for item ${result.awaiting.lineIndex + 1}` : ""}.` : `The assistant handled ${name}. Retrieved records and stored draft contents remain on the server.`;
         return replyForTool(phone, session.userId, message.id, result, context);
-      };
-      if (command.kind !== "confirm" && command.kind !== "cancel" && !(await invalidatePending(phone))) return { reply: "Your confirmed save is still processing. Please wait before changing it." };
+      });
+      if (command.kind !== "confirm" && command.kind !== "cancel" && isConfirmationAttempt(message.text) && await hasPending(phone)) return { reply: "Your draft is still waiting. Reply *yes* to post it, or *cancel* to discard it." };
       if (command.kind !== "confirm" && command.kind !== "cancel" && context.choice) {
         const selected = choiceSelection(message.text, context.choice);
         if (selected) return toolReply(selected.tool, selected.args);

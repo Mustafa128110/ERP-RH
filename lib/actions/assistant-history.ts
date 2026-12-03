@@ -2,10 +2,11 @@
 import { getSession } from "@/lib/auth/session";
 import { requireAnyPermission, requirePermission } from "@/lib/auth/permissions";
 import { companyInPermissionScope, getScopeCompanyIds } from "@/lib/auth/scope";
-import { contactLedgers, documents, items, ledgerEntries } from "@/lib/db/schema";
+import { contactLedgers, documents, documentTypes, items, ledgerEntries } from "@/lib/db/schema";
+import { queryAssistantDocuments } from "@/lib/queries/assistant-documents";
 import { queryAssistantHistory, type AssistantHistoryKind } from "@/lib/queries/assistant-history";
 import { ledgerChannelSummary } from "@/lib/queries/ledger-channels-summary";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { queryAssistantCatalogue, queryAssistantRates } from "@/lib/queries/assistant-catalogue";
 import { cachedPageRead } from "@/lib/read-cache";
 import { READ_DOMAIN } from "@/lib/cache-keys";
@@ -36,4 +37,12 @@ export async function getAssistantProductRate(itemId: string) {
   requireAnyPermission(session, ["products", "stock"], "view");
   const scope = or(await companyInPermissionScope(items.companyId, session, "products"), await companyInPermissionScope(items.companyId, session, "stock"));
   return queryAssistantRates(scope, itemId);
+}
+
+export async function readAssistantDocuments(number: string) {
+  const session = await getSession();
+  requireAnyPermission(session, ["sales", "purchases", "payments"], "view");
+  const [sales, purchases, payments] = await Promise.all(["sales", "purchases", "payments"].map(moduleName => companyInPermissionScope(documents.companyId, session, moduleName)));
+  const scope = or(and(sales, eq(documentTypes.code, "SALES_INVOICE")), and(purchases, inArray(documentTypes.code, ["PURCHASE_INVOICE", "STOCK_OPENING", "MARKET_PURCHASE"])), and(payments, inArray(documentTypes.code, ["PAYMENT_MADE", "PAYMENT_RECEIVED"])));
+  return queryAssistantDocuments(scope, number);
 }

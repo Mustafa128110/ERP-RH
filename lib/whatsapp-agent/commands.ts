@@ -57,6 +57,14 @@ export function parseCommand(raw: string): Command {
   const balance = /^(?:balance|bal|owes?)\b(.*)$/i.exec(cleaned);
   if (balance) return subject(balance[1]) ? { kind: "balance", query: subject(balance[1]) } : { kind: "help" };
 
+  const invoice = /^(?:(?:sales?|purchase|payment)\s+)?(?:invoice|inv|bill|receipt|voucher)\b\s*[:#]?\s*(.*)$/i.exec(cleaned)
+    ?? /^(?:purchase|payment)\s+([A-Z]{2,5}\s*-?\s*\d+)$/i.exec(cleaned);
+  if (invoice) {
+    const number = subject(invoice[1]).replace(/\s+/g, "").toUpperCase();
+    return number ? { kind: "invoice", number } : { kind: "help" };
+  }
+  if (/^[A-Z]{2,5}\s*-?\s*\d+$/i.test(cleaned)) return { kind: "invoice", number: cleaned.replace(/\s+/g, "").toUpperCase() };
+
   const sales = /^(?:sales|sale|sold|takings|bikri)\b(.*)$/i.exec(cleaned);
   if (sales) {
     const when = subject(sales[1]).toLowerCase();
@@ -66,13 +74,6 @@ export function parseCommand(raw: string): Command {
     const parsed = date(when);
     return parsed ? { kind: "sales", when: { date: parsed } } : { kind: "agent", text };
   }
-
-  const invoice = /^(?:invoice|inv|bill|receipt)\b\s*[:#]?\s*(.*)$/i.exec(cleaned);
-  if (invoice) {
-    const number = subject(invoice[1]).replace(/\s+/g, "").toUpperCase();
-    return number ? { kind: "invoice", number } : { kind: "help" };
-  }
-  if (/^[A-Z]{2}-?\d{2,}$/i.test(cleaned)) return { kind: "invoice", number: cleaned.replace(/\s+/g, "").toUpperCase() };
   return { kind: "agent", text };
 }
 
@@ -86,7 +87,7 @@ export const HELP_TEXT = [
   "• ledger Ahmed (with statement pictures)",
   "• due",
   "• sales / sales yesterday",
-  "• SI-0042",
+  "• SI-0042 / PI-0042 / PM-0042 (document pictures)",
   "",
   "Send entry details across several messages. I will keep the items, ask for missing details such as the date, then show the draft and wait for an exact *yes* before saving.",
   "You can also ask about other ERP records or request quotations, returns, transfers, stock adjustments and other operations allowed by your account. Saved entries come with a receipt picture.",

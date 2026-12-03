@@ -3,7 +3,7 @@ import { entryChannel } from "@/lib/sale-constants";
 import "server-only";
 import { getSession } from "@/lib/auth/session";
 import { getPartyLedgerPage, listLedgerBalances } from "@/lib/actions/ledger";
-import { getAssistantProductRate, listAssistantCatalogue, readAssistantBalances, readAssistantHistory } from "@/lib/actions/assistant-history";
+import { getAssistantProductRate, listAssistantCatalogue, readAssistantBalances, readAssistantDocuments, readAssistantHistory } from "@/lib/actions/assistant-history";
 import { runReport } from "@/lib/actions/reports";
 import { listSales } from "@/lib/actions/sales";
 import { listStockLevels } from "@/lib/actions/stock";
@@ -25,6 +25,7 @@ import { CONTRACTS, contractArguments } from "./contracts";
 import { confirmedArguments } from "@/lib/command-protocol";
 import { statementPeriod } from "./period";
 import { sendsProof } from "./outcome";
+import { subjectMenu } from "./subject-menu";
 
 export type ToolResult = { reply: string; choice?: ItemChoice; awaiting?: Clarification; readDraft?: { tool: string; args: ToolArgs }; proof?: OutboundReply["proof"] } | { draft: { tool: string; fields: Record<string, string>; confirmation: string; action?: string; args?: CommandValue[]; revisions?: Record<string, string> } };
 export type ToolArgs = Record<string, unknown>;
@@ -149,10 +150,15 @@ async function identifySubject(args: ToolArgs): Promise<ToolResult> {
   }
   if (contacts.length && text(args, "kind") !== "products") {
     const contact = await readContact(query, "identify_subject", { ...args, kind: "contact" }, "query");
-    const options = [{ id: "balance", name: "balance", label: "Balance by channel" }, { id: "ledger", name: "ledger", label: "Ledger / statement" }, { id: "payments", name: "payments", label: "Recent payments" }, { id: "purchases", name: "purchases", label: "Recent purchases" }];
-    return { reply: [`*${contact.displayName}*`, "What would you like to know about this contact?", ...options.map((option, index) => `${index + 1}. ${option.label}`)].join("\n"), choice: { tool: "contact_request", argument: "request", query: "", args: { contact: contact.id }, resolveToName: true, offset: 0, options } };
+    return subjectMenu("contact", contact.displayName, { contact: contact.id });
   }
-  return itemRates(query);
+  if (!products.length) return { reply: `Nothing matches "${query}".` };
+  const single = products.length === 1 ? products[0] : undefined;
+  return subjectMenu("item", single ? `${single.name} [${single.sku}]` : query, { item: query, ...(single ? { selectedId: single.id } : {}) });
+}
+
+async function itemRequest(args: ToolArgs): Promise<ToolResult> {
+  return itemRates(text(args, "item"), args, text(args, "request") === "stock");
 }
 
 async function contactRequest(args: ToolArgs): Promise<ToolResult> {
@@ -262,10 +268,15 @@ async function salesSummary(from: string, to: string, label: string): Promise<To
   return { reply: `*Sales ${label}*\n${rows.length} invoice${rows.length === 1 ? "" : "s"} — ${money(total)}` };
 }
 
-async function invoiceSummary(number: string): Promise<ToolResult> {
-  const row = (await listSales()).find((sale) => sale.number?.toUpperCase() === number.toUpperCase());
-  if (!row) return { reply: `No invoice numbered ${number}.` };
-  return { reply: [`*${row.number}* — ${row.customer ?? "Walk-in"}`, row.documentDate, ...(row.items ?? []).map((line) => `• ${qty(line.quantity)} × ${line.itemName} = ${money(line.lineTotal)}`), "", `Total ${money(row.grandTotal ?? 0)}`].join("\n"), proof: { kind: "document", id: row.id } };
+async function invoiceSummary(number: string, args: ToolArgs = {}): Promise<ToolResult> {
+  const rows = await readAssistantDocuments(number);
+  const row = args.selectedId ? rows.find(row => row.id === args.selectedId) : rows.length === 1 ? rows[0] : undefined;
+  if (!rows.length) return { reply: `No accessible sale, purchase or payment numbered ${number}.` };
+  if (!row) {
+    const options = rows.map(row => ({ id: row.id, name: row.id, label: `${row.number} · ${row.code.replaceAll("_", " ")} · ${row.contact ?? "—"} · ${row.date} · ${row.channel ?? "—"}` }));
+    return { reply: chooseFrom("document", options.map(row => row.label)), choice: { tool: "invoice_summary", argument: "number", query: number, offset: 0, options } };
+  }
+  return { reply: [`*${row.number}* — ${row.code.replaceAll("_", " ")}`, row.contact ?? "", `${row.date} · ${row.status}`, `Total ${money(row.amount)}`, ...(row.channel ? [`Channel: ${row.channel}`] : [])].filter(Boolean).join("\n"), proof: { kind: "document", id: row.id } };
 }
 
 async function draftSale(args: ToolArgs): Promise<ToolResult> {
@@ -342,6 +353,7 @@ async function draftPurchase(args: ToolArgs): Promise<ToolResult> {
 
 const tools: Tool[] = [
   { name: "identify_subject", run: identifySubject },
+  { name: "item_request", run: itemRequest },
   { name: "contact_request", run: contactRequest },
   { name: "recent_payments", run: recentPayments },
   { name: "recent_purchases", run: args => recentPurchases(args) },
@@ -354,7 +366,7 @@ const tools: Tool[] = [
   { name: "party_ledger", run: args => partyLedger(text(args, "contact"), args) },
   { name: "outstanding_dues", run: () => dues() },
   { name: "sales_summary", run: (args) => { const from = dateOf(text(args, "from")); const to = dateOf(text(args, "to") || from); return salesSummary(from, to, from === to ? `on ${from}` : `${from} to ${to}`); } },
-  { name: "invoice_summary", run: (args) => invoiceSummary(text(args, "number")) },
+  { name: "invoice_summary", run: (args) => invoiceSummary(text(args, "number"), args) },
   { name: "run_report", run: async (args) => { const report = text(args, "report"); if (!isReportSlug(report)) return { reply: "Which report? " + REPORT_TYPES.map((row) => row.slug).join(", ") }; const result = await runReport(report as ReportSlug, { from: text(args, "from") || undefined, to: text(args, "to") || undefined }); return { reply: result.rows.length ? [`*${result.title}*`, ...result.rows.slice(0, 6).map((row) => result.columns.slice(0, 3).map((column) => String(row[column.key] ?? "—")).join(" · "))].join("\n") : "Nothing in that report." }; } },
   { name: "create_sale", run: draftSale },
   { name: "record_payment_received", run: (args) => draftPayment("received", args) },

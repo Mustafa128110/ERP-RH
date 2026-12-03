@@ -67,7 +67,7 @@ export function choiceSelection(message: string, choice: ItemChoice): { tool: st
   const value = message.trim();
   if (/^(more|next|next page)$/i.test(value)) return { tool: choice.tool, args: { [choice.argument]: choice.query, offset: choice.offset + choice.options.length } };
   const number = /^#?(\d+)$/.exec(value);
-  const matches = choice.options.filter(row => row.label.toLowerCase() === value.toLowerCase() || row.name.toLowerCase() === value.toLowerCase() || row.label.match(/\[([^\]]+)\]/)?.[1].toLowerCase() === value.toLowerCase());
+  const matches = choice.options.filter(row => row.id.toLowerCase() === value.toLowerCase() || row.label.toLowerCase() === value.toLowerCase() || row.name.toLowerCase() === value.toLowerCase() || row.label.match(/\[([^\]]+)\]/)?.[1].toLowerCase() === value.toLowerCase());
   const selected = number ? choice.options[Number(number[1]) - 1] : matches.length === 1 ? matches[0] : undefined;
   return selected ? { tool: choice.tool, args: { ...choice.args, [choice.argument]: choice.resolveToName ? selected.name : choice.query, ...(!choice.resolveToName ? { selectedId: selected.id } : {}) } } : null;
 }

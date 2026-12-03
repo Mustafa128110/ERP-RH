@@ -8,6 +8,7 @@ import { queryAssistantHistory } from "./assistant-history";
 import { ledgerChannelSummary } from "./ledger-channels-summary";
 import { queryAssistantCatalogue, queryAssistantRates } from "./assistant-catalogue";
 import { queryInvoiceLines } from "./invoice-lines";
+import { queryAssistantDocuments } from "./assistant-documents";
 import { queryProductRates } from "./products";
 
 async function main() {
@@ -22,13 +23,14 @@ async function main() {
     await tx.insert(items).values({ id: itemId, companyId: company.id, name: `QA shovel ${token}`, sku: token, baseUnitId: unit.id });
     await tx.insert(settings).values({ companyId: company.id, key: `product_rates:${itemId}`, value: '{"rate1":"999","salesRate":"72"}' });
     const [cash] = await tx.insert(cashAccounts).values({ companyId: company.id, name: `QA cash ${token}` }).returning();
-    const types = await tx.insert(documentTypes).values([{ companyId: company.id, code: "PURCHASE_INVOICE", name: "Purchase", series: "PI" }, { companyId: company.id, code: "PAYMENT_MADE", name: "Payment made", series: "PM" }]).onConflictDoUpdate({ target: [documentTypes.companyId, documentTypes.code], set: { code: sql`excluded.code` } }).returning();
-    const purchaseType = types.find(type => type.code === "PURCHASE_INVOICE")!, paymentType = types.find(type => type.code === "PAYMENT_MADE")!;
+    const types = await tx.insert(documentTypes).values([{ companyId: company.id, code: "PURCHASE_INVOICE", name: "Purchase", series: "PI" }, { companyId: company.id, code: "PAYMENT_MADE", name: "Payment made", series: "PM" }, { companyId: company.id, code: "SALES_INVOICE", name: "Sale", series: "SI" }]).onConflictDoUpdate({ target: [documentTypes.companyId, documentTypes.code], set: { code: sql`excluded.code` } }).returning();
+    const purchaseType = types.find(type => type.code === "PURCHASE_INVOICE")!, paymentType = types.find(type => type.code === "PAYMENT_MADE")!, saleType = types.find(type => type.code === "SALES_INVOICE")!;
     const inserted = await tx.insert(documents).values([
       { companyId: company.id, documentTypeId: paymentType.id, number: `QA1-${token}`, documentDate: "2026-12-01", status: "posted" as const, contactId, saleType: channel1, cashAccountId: cash.id, grandTotal: "40" },
       { companyId: company.id, documentTypeId: paymentType.id, number: `QA2-${token}`, documentDate: "2026-12-02", status: "posted" as const, contactId, saleType: channel2, cashAccountId: cash.id, grandTotal: "60" },
       { companyId: company.id, documentTypeId: purchaseType.id, number: `QA3-${token}`, documentDate: "2026-12-03", status: "posted" as const, contactId, saleType: channel1, grandTotal: "100" },
       { companyId: company.id, documentTypeId: paymentType.id, number: `QA4-${token}`, documentDate: "2026-12-03", status: "posted" as const, contactId: otherContactId, saleType: channel1, cashAccountId: cash.id, grandTotal: "999" },
+      { companyId: company.id, documentTypeId: saleType.id, number: `QA1-${token}`, documentDate: "2026-12-03", status: "posted" as const, contactId, saleType: channel1, grandTotal: "120" },
     ]).returning();
     await tx.insert(documentLines).values({ companyId: company.id, documentId: inserted[2].id, lineNo: 1, itemId, unitId: unit.id, quantity: "2", baseQuantity: "2", unitPrice: "50", lineTotal: "100" });
     await tx.insert(ledgerEntries).values([{ companyId: company.id, documentId: inserted[0].id, debit: "40", credit: "0" }, { companyId: company.id, documentId: inserted[1].id, debit: "60", credit: "0" }, { companyId: company.id, documentId: inserted[2].id, debit: "0", credit: "100" }]);
@@ -53,6 +55,13 @@ async function main() {
     assert.equal(await queryAssistantRates(sql`false`, itemId), null);
     const invoiceLines = await queryInvoiceLines(inserted[2].id);
     assert.equal(invoiceLines[0].unitSymbol, unit.name, "the actual invoice query must print a saved unit's name when its symbol is empty");
+    const matched = await queryAssistantDocuments(scope, `qa1${token.replaceAll("-", "")}`);
+    assert.equal(matched.length, 2, "duplicate numbers across document types require a choice, never an arbitrary first record");
+    assert.deepEqual(new Set(matched.map(row => row.code)), new Set(["SALES_INVOICE", "PAYMENT_MADE"]));
+    assert.equal((await queryAssistantDocuments(scope, `QA3-${token}`))[0].id, inserted[2].id);
+    assert.deepEqual(await queryAssistantDocuments(sql`false`, `QA1-${token}`), [], "unauthorised documents must never get a picture");
+    assert.deepEqual(await queryAssistantDocuments(undefined, `QA1-${token}`), []);
+    assert.deepEqual(await queryAssistantDocuments(scope, `missing-${token}`), []);
     throw rollback;
   })); } catch (error) { if (error !== rollback) throw error; }
   console.log("Assistant scoped history, newest payments, purchase item details, separate channel balances and targeted rates passed (rolled back)");

@@ -14,7 +14,7 @@ import { sql } from "drizzle-orm";
 import { getInvoice } from "@/lib/actions/sales";
 import { renderInvoiceImages } from "./invoice-image";
 
-const MODULE_FOR_CODE: Record<string, string> = { SALES_INVOICE: "sales", SALES_RETURN: "sales", PURCHASE_INVOICE: "purchases", STOCK_OPENING: "purchases", PAYMENT_RECEIVED: "payments", PAYMENT_MADE: "payments", QUOTATION: "quotations", STOCK_TRANSFER: "stock_transfers", STOCK_ADJUSTMENT: "stock_adjustments", STOCK_CONVERSION: "stock_conversions", OPENING_BALANCE: "accounts", JOURNAL_ENTRY: "accounts" };
+const MODULE_FOR_CODE: Record<string, string> = { SALES_INVOICE: "sales", SALES_RETURN: "sales", PURCHASE_INVOICE: "purchases", STOCK_OPENING: "purchases", MARKET_PURCHASE: "purchases", PAYMENT_RECEIVED: "payments", PAYMENT_MADE: "payments", QUOTATION: "quotations", STOCK_TRANSFER: "stock_transfers", STOCK_ADJUSTMENT: "stock_adjustments", STOCK_CONVERSION: "stock_conversions", OPENING_BALANCE: "accounts", JOURNAL_ENTRY: "accounts" };
 
 export async function proofContent(proof: NonNullable<OutboundReply["proof"]>): Promise<ReceiptContent | null> {
   if (proof.kind === "ledger") {
