@@ -1,8 +1,8 @@
 // Pure conversation contracts; these are also exercised without an AI key.
 export type WorkingDraft = { tool: string; args: Record<string, unknown> };
 export type Clarification = { field: string; options?: string[]; lineIndex?: number; jsonField?: "inputJson" | "fieldsJson" };
-export type ItemChoice = { tool: string; argument: string; options: { id: string; name: string; label: string }[]; query: string; offset: number };
-export const WRITE_TOOLS = new Set(["create_sale", "create_stock_purchase", "record_payment_received", "record_payment_made", "record_expense", "create_quotation", "create_stock_transfer", "create_stock_adjustment", "record_cash_transfer", "create_sales_return", "prepare_system_action"]);
+export type ItemChoice = { tool: string; argument: string; options: { id: string; name: string; label: string }[]; query: string; offset: number; args?: Record<string, unknown>; resolveToName?: boolean };
+export const WRITE_TOOLS = new Set(["create_sale", "create_stock_purchase", "record_payment_received", "record_payment_made", "record_expense", "create_quotation", "create_stock_transfer", "create_stock_adjustment", "record_cash_transfer", "create_sales_return", "delete_stock_purchase", "prepare_system_action"]);
 
 export function mergeDraft(previous: WorkingDraft | null, tool: string, supplied: Record<string, unknown>): WorkingDraft {
   const args = previous?.tool === tool || previous?.tool === "collect_details" && ["create_sale", "create_stock_purchase"].includes(tool) ? { ...previous.args } : {};
@@ -39,7 +39,7 @@ export function clarifyDraft(message: string, draft: WorkingDraft, awaiting: Cla
     const matches = awaiting.options.filter(option => option.toLowerCase() === raw.toLowerCase());
     value = index ? awaiting.options[Number(index[1]) - 1] : matches.length === 1 ? matches[0] : undefined;
     if (value === undefined) return null;
-  } else if (awaiting.field === "date" || /Date$/.test(awaiting.field)) {
+  } else if (["date", "from", "to"].includes(awaiting.field) || /Date$/.test(awaiting.field)) {
     value = /^(today|aaj|aj)$/i.test(raw) ? today : raw;
     if (!validDate(String(value))) return null;
   } else if (["quantity", "unitPrice", "amount"].includes(awaiting.field)) {
@@ -66,5 +66,5 @@ export function choiceSelection(message: string, choice: ItemChoice): { tool: st
   const number = /^#?(\d+)$/.exec(value);
   const matches = choice.options.filter(row => row.label.toLowerCase() === value.toLowerCase() || row.name.toLowerCase() === value.toLowerCase() || row.label.match(/\[([^\]]+)\]/)?.[1].toLowerCase() === value.toLowerCase());
   const selected = number ? choice.options[Number(number[1]) - 1] : matches.length === 1 ? matches[0] : undefined;
-  return selected ? { tool: choice.tool, args: { [choice.argument]: choice.query, selectedId: selected.id } } : null;
+  return selected ? { tool: choice.tool, args: { ...choice.args, [choice.argument]: choice.resolveToName ? selected.name : choice.query, ...(!choice.resolveToName ? { selectedId: selected.id } : {}) } } : null;
 }

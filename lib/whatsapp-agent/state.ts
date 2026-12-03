@@ -26,8 +26,8 @@ function workingKey(phone: string) { return `${PREFIX}:working:${phone}`; }
 function conversationKey(phone: string) { return `${PREFIX}:conversation:${phone}`; }
 function contextKey(phone: string) { return `${PREFIX}:context:${phone}`; }
 
-export type ConversationContext = { userId: string; draft: WorkingDraft | null; choice: ItemChoice | null; awaiting?: Clarification; evidence?: Evidence };
-export type OutboundReply = { reply: string | null; proof?: { kind: "document" | "ledger" | "expense" | "operation"; id: string; companyId?: string }; completedDraft?: { operationId: string; refused: boolean } };
+export type ConversationContext = { userId: string; draft: WorkingDraft | null; choice: ItemChoice | null; readDraft?: WorkingDraft; awaiting?: Clarification; evidence?: Evidence };
+export type OutboundReply = { reply: string | null; proof?: { kind: "document" | "ledger" | "expense" | "operation"; id: string; companyId?: string; channelIds?: string[]; from?: string; to?: string }; completedDraft?: { operationId: string; refused: boolean } };
 
 export async function getContext(phone: string, userId: string): Promise<ConversationContext> {
   const redis = client();

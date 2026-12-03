@@ -5,7 +5,8 @@ import { bankAccounts, cashAccounts, commandReceipts, contacts, documentLines, d
 import { getSession } from "@/lib/auth/session";
 import { requirePermission } from "@/lib/auth/permissions";
 import { companyInPermissionScope } from "@/lib/auth/scope";
-import { getPartyLedger } from "@/lib/actions/ledger";
+import { getPartyLedgerPage } from "@/lib/actions/ledger";
+import { getChannels } from "@/lib/queries/channels";
 import { money, qty } from "@/lib/format";
 import type { OutboundReply } from "./state";
 import { renderReceipt, type ReceiptContent } from "./receipt-image";
@@ -15,9 +16,13 @@ const MODULE_FOR_CODE: Record<string, string> = { SALES_INVOICE: "sales", SALES_
 
 export async function proofContent(proof: NonNullable<OutboundReply["proof"]>): Promise<ReceiptContent | null> {
   if (proof.kind === "ledger") {
-    const ledger = await getPartyLedger(proof.id, proof.companyId);
+    const channelId = proof.channelIds?.[0];
+    const ledger = await getPartyLedgerPage(proof.id, proof.companyId, { channelId, from: proof.from, to: proof.to, all: true, direction: "asc" });
     if (!ledger) return null;
-    return { title: `Ledger: ${ledger.displayName}`, subtitle: ledger.companyName ?? "", lines: [`Opening balance: ${money(ledger.openingBalance)}`, ...ledger.entries.flatMap(row => [`${row.date} · ${row.reference ?? row.type}`, `Debit ${money(row.debit)} · Credit ${money(row.credit)}${row.balance !== undefined ? ` · Balance ${money(row.balance)}` : ""}`]), `Advance received: ${money(ledger.advanceReceived)}`, `Advance paid: ${money(ledger.advancePaid)}`] };
+    const channel = (await getChannels()).find(row => row.id === channelId);
+    return { title: `Ledger: ${ledger.displayName}`, subtitle: `${channel?.name ?? "All channels"} · ${proof.from ? `${proof.from} to ${proof.to}` : "All history"}`, lines: [`Opening balance: ${money(ledger.summary?.opening ?? 0)}`],
+      table: { columns: ["Date", "Reference", "Description", "Debit", "Credit", "Balance"], widths: [130, 160, 230, 185, 185, 214], rows: ledger.entries.map(row => [row.date, row.reference ?? "—", row.type, money(row.debit), money(row.credit), money(row.balance ?? 0)]) },
+      footer: [`Total debit: ${money(ledger.summary?.totalDebit ?? 0)} · Total credit: ${money(ledger.summary?.totalCredit ?? 0)}`, `Closing balance: ${money(ledger.summary?.closing ?? 0)}`] };
   }
   const session = await getSession();
   if (!session) return null;
@@ -37,10 +42,17 @@ export async function proofContent(proof: NonNullable<OutboundReply["proof"]>): 
   const [row] = await db.select({ number: documents.number, date: documents.documentDate, status: documents.status, total: documents.grandTotal, paid: documents.paidAmount, subtotal: documents.subtotal, tax: documents.taxTotal, discount: documents.discountTotal, shipping: documents.shippingTotal, name: contacts.displayName, bank: sql<string>`coalesce(${bankAccounts.bankName},'') || ' · ' || ${bankAccounts.accountTitle}`, cash: cashAccounts.name }).from(documents).leftJoin(contacts, eq(contacts.id, documents.contactId)).leftJoin(bankAccounts, eq(bankAccounts.id, documents.bankAccountId)).leftJoin(cashAccounts, eq(cashAccounts.id, documents.cashAccountId)).where(and(eq(documents.id, proof.id), await companyInPermissionScope(documents.companyId, session, moduleName)));
   if (!row) return null;
   const lines = await db.select({ name: items.name, sku: items.sku, quantity: documentLines.quantity, rate: documentLines.unitPrice, total: documentLines.lineTotal, unit: units.symbol }).from(documentLines).leftJoin(items, eq(items.id, documentLines.itemId)).leftJoin(units, eq(units.id, documentLines.unitId)).where(eq(documentLines.documentId, proof.id)).orderBy(documentLines.lineNo);
-  return { title: `${type.code.replaceAll("_", " ")} · ${row.number}`, subtitle: `${row.date} · ${row.status}`, lines: [row.name ?? "", ...(row.cash || row.bank ? [`Account: ${row.cash ?? row.bank}`] : []), ...lines.flatMap(line => [`${line.name ?? "—"}${line.sku ? ` [${line.sku}]` : ""}`, `  ${qty(line.quantity)} ${line.unit ?? ""} × ${money(line.rate)} = ${money(line.total)}`]), "", `Subtotal: ${money(row.subtotal)}`, `Discount: ${money(row.discount)}`, `Tax: ${money(row.tax)}`, `Shipping: ${money(row.shipping)}`, `Total: ${money(row.total)}`, `Paid: ${money(row.paid)}`, `Record: ${proof.id}`] };
+  return { title: `${type.code.replaceAll("_", " ")} · ${row.number}`, subtitle: `${row.date} · ${row.status}`, lines: [row.name ?? "", ...(row.cash || row.bank ? [`Account: ${row.cash ?? row.bank}`] : [])],
+    ...(lines.length ? { table: { columns: ["Item", "Quantity", "Unit", "Rate", "Amount"], widths: [420, 150, 100, 200, 234], rows: lines.map(line => [line.name ?? "—", qty(line.quantity), line.unit ?? "—", money(line.rate), money(line.total)]) } } : {}),
+    footer: [`Subtotal: ${money(row.subtotal)} · Discount: ${money(row.discount)}`, `Tax: ${money(row.tax)} · Shipping: ${money(row.shipping)}`, `Total: ${money(row.total)} · Paid: ${money(row.paid)}`] };
 }
 
 export async function proofImages(proof: NonNullable<OutboundReply["proof"]>): Promise<Buffer[]> {
+  if (proof.kind === "ledger" && proof.channelIds && proof.channelIds.length > 1) {
+    const images: Buffer[] = [];
+    for (const channelId of proof.channelIds) images.push(...await proofImages({ ...proof, channelIds: [channelId] }));
+    return images;
+  }
   const content = await proofContent(proof);
   return content ? renderReceipt(content) : [];
 }

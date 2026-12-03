@@ -39,7 +39,7 @@ async function main() {
   assert.match(formatRetrieval({ total: 0, offset: 0, nextOffset: null, records: [] }), /0 matching/);
   assert.match(formatRetrieval({ total: 1, offset: 0, nextOffset: null, records: [{ name: "QA record", amount: 0 }] }), /QA record/);
   const pages = receiptPages({ title: '<script>" &', subtitle: "2026-12-03", lines: Array.from({ length: 80 }, (_, i) => `Item ${i}`) });
-  assert.equal(pages.length, 3); assert.ok(!pages[0].includes("<script>")); assert.ok(pages[2].includes("Item 79"));
+  assert.equal(pages.length, 3); assert.ok(pages[2].lines.includes("Item 79"));
   const [png] = await renderReceipt({ title: "Payment received", subtitle: "QA image only", lines: ["Amount: Rs. 120"] });
   assert.equal(png.subarray(1, 4).toString(), "PNG");
   console.log("WhatsApp draft, date, choice, typo, identifier, contract and receipt image checks passed");

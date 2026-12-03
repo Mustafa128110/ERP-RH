@@ -3,6 +3,21 @@ import { validDate } from "./conversation";
 export type Schema = { type?: string; enum?: unknown[]; properties?: Record<string, Schema>; required?: string[]; items?: Schema; anyOf?: Schema[] };
 export type Contract = { write: boolean; parameters: { name: string; kind: string; optional: boolean; schema?: Schema }[]; formFields?: string[] };
 export const CONTRACTS = generated as unknown as Record<string, Contract>;
+const DELETE_FIELDS: Record<string, string> = { "purchases.deleteStockPurchase": "documentId", "sales.deleteSale": "documentId", "payments.deletePayment": "paymentId", "quotations.deleteQuotation": "documentId", "stock-transfers.deleteStockTransfer": "documentId", "stock-adjustments.deleteStockAdjustment": "documentId", "stock-adjustments.approveStockAdjustment": "documentId", "returns.cancelSalesReturn": "documentId" };
+
+export function normalizeContractInput(action: string, supplied: Record<string, unknown>, provided: Record<string, string>) {
+  const contract = CONTRACTS[action], input = { ...supplied }, fields = { ...provided };
+  const valueParameters = new Set(contract?.parameters.filter(parameter => parameter.kind === "value").map(parameter => parameter.name));
+  for (const [key, value] of Object.entries(input)) {
+    if (/^_?prevState$|^_?revision$/i.test(key)) { delete input[key]; continue; }
+    if (contract?.parameters.some(parameter => parameter.kind === "form") && !valueParameters.has(key) && contract.formFields?.includes(key)) {
+      if (!Object.hasOwn(fields, key)) fields[key] = typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
+      delete input[key];
+    }
+  }
+  for (const key of Object.keys(fields)) if (/^_?prevState$|^_?revision$/i.test(key)) delete fields[key];
+  return { input, fields };
+}
 
 export function schemaError(value: unknown, schema: Schema, path: string): string | null {
   if (schema.anyOf) return schema.anyOf.some(part => !schemaError(value, part, path)) ? null : `Check ${path}.`;
@@ -28,6 +43,9 @@ export function schemaError(value: unknown, schema: Schema, path: string): strin
 export function contractArguments(action: string, input: Record<string, unknown>, fields: Record<string, string> = {}): { args: unknown[]; error?: string } {
   const contract = CONTRACTS[action];
   if (!contract) return { args: [], error: "That system operation is unavailable." };
+  ({ input, fields } = normalizeContractInput(action, input, fields));
+  const identity = DELETE_FIELDS[action];
+  if (identity && !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(fields[identity] ?? "")) return { args: [], error: "Choose the actual document to delete or change before confirming." };
   const args: unknown[] = [];
   for (const param of contract.parameters) {
     if (param.kind === "state") args.push(null);

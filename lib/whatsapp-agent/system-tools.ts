@@ -1,7 +1,7 @@
 import "server-only";
-import { executeRead } from "@/lib/command-executor";
+const executeRead: typeof import("@/lib/command-executor").executeRead = async (...args) => (await import("@/lib/command-executor")).executeRead(...args);
 import { encodeArgument } from "@/lib/command-protocol";
-import { CONTRACTS, contractArguments } from "./contracts";
+import { CONTRACTS, contractArguments, normalizeContractInput } from "./contracts";
 import type { ToolArgs, ToolResult } from "./tools";
 import { rankedMatches } from "./match";
 import { bestMatches, chooseFrom } from "./match";
@@ -126,8 +126,9 @@ export async function prepareSystemAction(args: ToolArgs, evidence: Evidence): P
   try {
     const action = string(args.action), contract = CONTRACTS[action];
     if (!contract?.write) return { reply: "Choose a registered write operation." };
-    const input = object(await resolveReferences(object(JSON.parse(string(args.inputJson) || "{}")), action, evidence));
-    let fields = object(await resolveReferences(object(JSON.parse(string(args.fieldsJson) || "{}")), action, evidence)) as Record<string, string>;
+    const normalized = normalizeContractInput(action, object(JSON.parse(string(args.inputJson) || "{}")), object(JSON.parse(string(args.fieldsJson) || "{}")) as Record<string, string>);
+    const input = object(await resolveReferences(normalized.input, action, evidence));
+    let fields = object(await resolveReferences(normalized.fields, action, evidence)) as Record<string, string>;
     delete fields.operationId;
     const requestedFields = { ...fields };
     if (action === "settings.saveSettings" && typeof input.companyId === "string") {
@@ -167,6 +168,8 @@ export async function prepareSystemAction(args: ToolArgs, evidence: Evidence): P
     const isUpdate = /^(update|saveSettings)/.test(action.split(".")[1] ?? "");
     const shown = recordLines({ ...input, ...(isUpdate ? requestedFields : fields) }, evidence.names).join("\n");
     if (shown.length > 3000) return { reply: "That entry is too large to review safely in one WhatsApp message. Split it into smaller entries." };
-    return { draft: { tool: "prepare_system_action", fields: {}, action, args: encoded, revisions: evidence.revisions, confirmation: `*${operationLabel(action)}*\n${shown}\n\nReply *yes* to submit this operation.` } };
+    const selectedIds = new Set(JSON.stringify(encoded).match(UUID) ?? []);
+    const revisions = Object.fromEntries(Object.entries(evidence.revisions).filter(([key]) => selectedIds.has(key.slice(key.indexOf(":") + 1))));
+    return { draft: { tool: "prepare_system_action", fields: {}, action, args: encoded, revisions, confirmation: `*${operationLabel(action)}*\n${shown}\n\nReply *yes* to submit this operation.` } };
   } catch (error) { return { reply: error instanceof ResolveQuestion ? error.message : "I need the operation details in the system's expected format. Nothing has been submitted." }; }
 }

@@ -14,6 +14,7 @@ function words(text: string, removeFiller = false) {
   return text
     .toLowerCase()
     .normalize("NFKC")
+    .replace(/\bscrew[\s-]+drivers?\b/g, "screwdriver")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
     .split(/\s+/)
@@ -40,8 +41,9 @@ function tokenScore(query: string, candidate: string) {
   if (query === candidate) return 30;
   // Model numbers and sizes are identifiers: 10 mm must never become 100 mm.
   if (/\d/.test(query) || /\d/.test(candidate)) return 0;
-  if (candidate.startsWith(query) || query.startsWith(candidate)) return 22;
-  if (candidate.includes(query) || query.includes(candidate)) return 16;
+  // Only the typed token may be a meaningful prefix. The reverse comparison
+  // matched screwdriver against S.P and Irfan against the single letter A.
+  if (query.length >= 3 && candidate.startsWith(query)) return 22;
   const tolerance = query.length >= 8 ? 2 : query.length >= 4 ? 1 : 0;
   return tolerance && distance(query, candidate) <= tolerance ? 10 : 0;
 }
@@ -50,16 +52,17 @@ export function rankedMatches<T>(query: string, rows: readonly T[], nameOf: (row
   const queryWords = words(query, true);
   if (queryWords.length === 0) return [];
   const queryPhrase = queryWords.join(" ");
-  return rows
+  const matches = rows
     .map((row, index) => {
       const nameWords = words(nameOf(row));
       const namePhrase = nameWords.join(" ");
       const scores = queryWords.map((queryWord) => Math.max(0, ...nameWords.map((nameWord) => tokenScore(queryWord, nameWord))));
-      if (scores.some((score) => score === 0)) return { row, index, score: 0 };
+      if (scores.some((score) => score === 0)) return { row, index, score: 0, fuzzy: false };
       const phrase = namePhrase === queryPhrase ? 100 : namePhrase.startsWith(queryPhrase) ? 55 : namePhrase.includes(queryPhrase) ? 48 : 0;
-      return { row, index, score: phrase + scores.reduce((sum, score) => sum + score, 0) };
-    })
-    .filter((entry) => entry.score > 0)
+      return { row, index, score: phrase + scores.reduce((sum, score) => sum + score, 0), fuzzy: scores.some(score => score === 10) };
+    });
+  const hasStrongMatch = matches.some(entry => entry.score > 0 && !entry.fuzzy);
+  return matches.filter(entry => entry.score > 0 && (!entry.fuzzy || !hasStrongMatch))
     .sort((left, right) => right.score - left.score || left.index - right.index)
     .map((entry) => entry.row);
 }
@@ -69,7 +72,7 @@ export function bestMatches<T>(query: string, rows: readonly T[], nameOf: (row: 
   if (ranked.length === 0) return [];
   const normalizedQuery = words(query, true).join(" ");
   const exact = ranked.filter((row) => words(nameOf(row)).join(" ") === normalizedQuery);
-  return exact.length === 1 ? exact : ranked.slice(0, limit);
+  return exact.length ? exact : ranked.slice(0, limit);
 }
 
 export function chooseFrom(label: string, names: string[]): string {

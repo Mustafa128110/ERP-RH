@@ -51,7 +51,7 @@ export interface ProductRateRow {
 // `scopeIds` is the set of companies the caller has already established the user
 // may see. An empty set means no products at all — items.company_id is NOT NULL,
 // so there is no such thing as a global product.
-export async function queryProductRates(scopeIds: string[]): Promise<ProductRateRow[]> {
+export async function queryProductRates(scopeIds: string[], itemId?: string): Promise<ProductRateRow[]> {
   if (scopeIds.length === 0) return [];
 
   // Built with sql.join so each id binds as its own parameter — a raw
@@ -105,6 +105,7 @@ export async function queryProductRates(scopeIds: string[]): Promise<ProductRate
       SELECT dl.item_id, sum(it.movement * it.base_quantity) AS on_hand
       FROM inventory_transactions it
       JOIN document_lines dl ON dl.id = it.document_line_id
+      WHERE ${itemId ? sql`dl.item_id=${itemId}::uuid` : sql`true`}
       GROUP BY dl.item_id
     ) oh ON oh.item_id = rl.id
     LEFT JOIN LATERAL (
@@ -125,7 +126,7 @@ export async function queryProductRates(scopeIds: string[]): Promise<ProductRate
       ORDER BY d.document_date DESC, d.created_at DESC, dl.line_no DESC
       LIMIT 1
     ) c ON true
-    WHERE i.company_id IN (${companyList})
+    WHERE i.company_id IN (${companyList}) AND ${itemId ? sql`i.id=${itemId}::uuid` : sql`true`}
     ORDER BY rl.name`);
 
   return rows.map((r) => ({

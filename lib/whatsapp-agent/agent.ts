@@ -10,6 +10,7 @@ import { prepareSystemAction, systemRetrieval } from "./system-tools";
 import { normalizeWhatsAppNumber } from "./phone";
 import { todayISO } from "@/lib/format";
 import { formatRetrieval, operationLabel } from "./format-records";
+import { fastIntent } from "./intents";
 
 export type InboundOutcome = OutboundReply & { retry: boolean };
 
@@ -34,6 +35,7 @@ async function replyForTool(phone: string, userId: string, messageId: string, re
   if ("reply" in result) {
     context.choice = result.choice ?? null;
     context.awaiting = result.awaiting;
+    context.readDraft = result.readDraft;
     await saveContext(phone, context);
     return { reply: result.reply, ...(result.proof ? { proof: result.proof } : {}) };
   }
@@ -87,10 +89,22 @@ export async function handleInboundMessage(message: { id: string; from: string; 
       if (command.kind === "agent" && context.choice) {
         const selected = choiceSelection(message.text, context.choice);
         if (selected) return toolReply(selected.tool, selected.args);
+        if (context.choice.tool === "party_ledger" && context.choice.argument === "period") {
+          const dates = message.text.match(/\d{4}-\d{2}-\d{2}/g);
+          if (dates?.length === 2) return toolReply("party_ledger", { ...context.choice.args, from: dates[0], to: dates[1] });
+        }
+      }
+      if (command.kind === "agent" && context.readDraft && context.awaiting) {
+        const clarified = clarifyDraft(message.text, context.readDraft, context.awaiting, todayISO());
+        if (clarified) return toolReply(clarified.tool, clarified.args);
       }
       if (command.kind === "agent" && context.draft && context.awaiting) {
         const clarified = clarifyDraft(message.text, context.draft, context.awaiting, todayISO());
         if (clarified) { context.draft = clarified; return toolReply(clarified.tool, clarified.args); }
+      }
+      if (!["confirm", "cancel", "help"].includes(command.kind)) {
+        const fast = fastIntent(message.text);
+        if (fast) return toolReply(fast.name, fast.args);
       }
       switch (command.kind) {
         case "help": return { reply: HELP_TEXT };
@@ -105,6 +119,7 @@ export async function handleInboundMessage(message: { id: string; from: string; 
           const completed = { ...committed, completedDraft: { operationId: draft.operationId, refused: committed.outcome === "refused" } };
           await saveOutbound(message.id, completed);
           await finishPending(phone, draft.operationId, committed.outcome === "refused");
+          if (committed.retryDraft) await savePending(committed.retryDraft);
           if (committed.outcome === "confirmed") await clearConversation(phone);
           return completed;
         }

@@ -17,6 +17,7 @@ const contentSecurityPolicy = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  outputFileTracingIncludes: { "/api/whatsapp/webhook": ["./assets/fonts/*"] },
   // Keep the framework default explicit. A batch grid must fit comfortably,
   // but an authenticated caller must not be able to hand the server an
   // unbounded JSON payload and turn one action into a memory/SQL denial of

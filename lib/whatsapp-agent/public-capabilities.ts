@@ -18,5 +18,7 @@ export function publicCapabilities(message: string, intent = ""): string {
   const modules = Object.entries(subjects).filter(([, pattern]) => pattern.test(message)).map(([module]) => module);
   if (intent && CONTRACTS[intent]) modules.push(intent.split(".")[0]);
   const contracts = Object.fromEntries(Object.entries(CONTRACTS).filter(([name]) => modules.includes(name.split(".")[0])));
-  return JSON.stringify({ operations: Object.keys(CONTRACTS), relevantContracts: contracts });
+  // The router can discover another module on demand. Shipping all 169
+  // signatures on every ordinary message made the first answer needlessly slow.
+  return JSON.stringify({ modules: Object.keys(subjects), relevantContracts: contracts });
 }
