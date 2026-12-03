@@ -6,8 +6,7 @@ import { contactLedgers, documents, items, ledgerEntries } from "@/lib/db/schema
 import { queryAssistantHistory, type AssistantHistoryKind } from "@/lib/queries/assistant-history";
 import { ledgerChannelSummary } from "@/lib/queries/ledger-channels-summary";
 import { and, eq, or, sql } from "drizzle-orm";
-import { queryAssistantCatalogue } from "@/lib/queries/assistant-catalogue";
-import { queryProductRates } from "@/lib/queries/products";
+import { queryAssistantCatalogue, queryAssistantRates } from "@/lib/queries/assistant-catalogue";
 import { cachedPageRead } from "@/lib/read-cache";
 import { READ_DOMAIN } from "@/lib/cache-keys";
 
@@ -35,6 +34,6 @@ export async function listAssistantCatalogue() {
 export async function getAssistantProductRate(itemId: string) {
   const session = await getSession();
   requireAnyPermission(session, ["products", "stock"], "view");
-  const companyIds = (await getScopeCompanyIds()).filter(id => ["products.view", "stock.view"].some(key => session.globalPermissions.has(key) || session.permissionsByCompany.get(id)?.has(key)));
-  return (await queryProductRates(companyIds, itemId))[0] ?? null;
+  const scope = or(await companyInPermissionScope(items.companyId, session, "products"), await companyInPermissionScope(items.companyId, session, "stock"));
+  return queryAssistantRates(scope, itemId);
 }

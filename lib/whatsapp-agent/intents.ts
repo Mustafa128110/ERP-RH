@@ -1,4 +1,5 @@
 import { validDate } from "./conversation";
+import { parseCommand } from "./commands";
 export type FastIntent = { name: string; args: Record<string, unknown> };
 
 export function parseTrade(text: string): FastIntent | null {
@@ -49,6 +50,11 @@ export function fastIntent(raw: string): FastIntent | null {
   }
   const trade = parseTrade(text);
   if (trade) return trade;
-  if (/^[\p{L}\p{N} ./'"-]{2,80}$/u.test(text) && text.split(/\s+/).length <= 5 && !/\b(yes|no|hello|hi|help|thanks|today|yesterday|balance|ledger|sale|purchase|payment|delete|what|when|how|why|all|more|next|week|month|cash|credit)\b/i.test(text) && !/^\d/.test(text)) return { name: "search_items", args: { query: text } };
+  // Explicit commands always take precedence over a bare-name lookup.
+  const command = parseCommand(text);
+  if (command.kind === "rate") return { name: "item_rates", args: { item: command.query } };
+  if (command.kind === "stock") return { name: "item_stock", args: { item: command.query } };
+  if (command.kind === "items") return { name: "search_items", args: { query: command.query } };
+  if (command.kind === "agent" && /^[\p{L}\p{N} ./'"-]{2,80}$/u.test(text) && text.split(/\s+/).length <= 5 && !/\b(yes|no|hello|hi|help|thanks|today|yesterday|balance|ledger|sale|purchase|payment|delete|what|when|how|why|all|more|next|week|month|cash|credit)\b/i.test(text) && !/^\d/.test(text)) return { name: "identify_subject", args: { query: text } };
   return null;
 }

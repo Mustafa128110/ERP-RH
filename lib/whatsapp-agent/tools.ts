@@ -14,7 +14,7 @@ import { getBankAccountOptions, getCashAccountOptions, getCompanies, getContactO
 import { bestMatches, chooseFrom, rankedMatches } from "./match";
 import type { PendingDraft, OutboundReply } from "./state";
 import type { ItemChoice, Clarification } from "./conversation";
-import { validDate } from "./conversation";
+import { settlementName, validDate } from "./conversation";
 import type { CommandValue } from "@/lib/command-protocol";
 import { OPERATION_ID_FIELD } from "@/lib/operation-constants";
 import { DUPLICATE_OPERATION_MESSAGE } from "@/lib/operation-constants";
@@ -24,6 +24,7 @@ import { decodeArgument } from "@/lib/command-protocol";
 import { CONTRACTS, contractArguments } from "./contracts";
 import { confirmedArguments } from "@/lib/command-protocol";
 import { statementPeriod } from "./period";
+import { sendsProof } from "./outcome";
 
 export type ToolResult = { reply: string; choice?: ItemChoice; awaiting?: Clarification; readDraft?: { tool: string; args: ToolArgs }; proof?: OutboundReply["proof"] } | { draft: { tool: string; fields: Record<string, string>; confirmation: string; action?: string; args?: CommandValue[]; revisions?: Record<string, string> } };
 export type ToolArgs = Record<string, unknown>;
@@ -119,6 +120,7 @@ async function resolveLines(companyId: string, lines: AgentLine[], purchase = fa
 }
 
 async function resolveSettlement(companyId: string, raw: string, required: boolean) {
+  raw = settlementName(raw);
   const wanted = raw.toLowerCase();
   if (!wanted || /^(credit|udhaar|unpaid)$/.test(wanted)) {
     if (required) ask("Say cash or name the bank account.", { field: "payment" });
@@ -130,11 +132,38 @@ async function resolveSettlement(companyId: string, raw: string, required: boole
     if (!chosen) ask("No cash account is set up for this company.");
     return { type: "cash", field: "cashAccountId", id: chosen.id, label: chosen.name } as const;
   }
-  const rows = (await getBankAccountOptions()).filter((row) => row.companyId === companyId);
+  const rows = (await getBankAccountOptions()).filter((row) => row.companyId === null || row.companyId === companyId);
   const hits = bestMatches(raw, rows, (row) => row.name);
   if (hits.length === 1) return { type: "account", field: "bankAccountId", id: hits[0].id, label: hits[0].name } as const;
   if (hits.length > 1) ask(chooseFrom("account", hits.map((row) => row.name)), { field: "payment", options: hits.map(row => row.name) });
-  ask(`No account matches "${raw}".`);
+  ask(`No account matches "${raw}". Say cash or name the bank account.`, { field: "payment" });
+}
+
+async function identifySubject(args: ToolArgs): Promise<ToolResult> {
+  const query = text(args, "query");
+  const [people, catalogue] = await Promise.all([getContactOptions(), listAssistantCatalogue()]);
+  const contacts = people.some(row => row.id === query) ? people.filter(row => row.id === query) : bestMatches(query, people, row => row.displayName);
+  const products = rankedMatches(query, catalogue, row => `${row.name} ${row.sku} ${row.category ?? ""} ${row.brand ?? ""}`);
+  if (contacts.length && products.length && !text(args, "kind")) {
+    return { reply: "That name matches a contact and products. Which do you mean?\n1. Contact\n2. Products", choice: { tool: "identify_subject", argument: "kind", query, args: { query }, resolveToName: true, offset: 0, options: [{ id: "contact", name: "contact", label: "Contact" }, { id: "products", name: "products", label: "Products" }] } };
+  }
+  if (contacts.length && text(args, "kind") !== "products") {
+    const contact = await readContact(query, "identify_subject", { ...args, kind: "contact" }, "query");
+    const options = [{ id: "balance", name: "balance", label: "Balance by channel" }, { id: "ledger", name: "ledger", label: "Ledger / statement" }, { id: "payments", name: "payments", label: "Recent payments" }, { id: "purchases", name: "purchases", label: "Recent purchases" }];
+    return { reply: [`*${contact.displayName}*`, "What would you like to know about this contact?", ...options.map((option, index) => `${index + 1}. ${option.label}`)].join("\n"), choice: { tool: "contact_request", argument: "request", query: "", args: { contact: contact.id }, resolveToName: true, offset: 0, options } };
+  }
+  return itemRates(query);
+}
+
+async function contactRequest(args: ToolArgs): Promise<ToolResult> {
+  const contact = text(args, "contact");
+  switch (text(args, "request")) {
+    case "balance": return balance(contact);
+    case "ledger": return partyLedger(contact);
+    case "payments": return recentPayments({ contact, limit: 4 });
+    case "purchases": return recentPurchases({ supplier: contact, limit: 1 });
+    default: return identifySubject({ query: contact, kind: "contact" });
+  }
 }
 
 async function itemRates(query: string, args: ToolArgs = {}, stockOnly = false): Promise<ToolResult> {
@@ -170,7 +199,7 @@ async function itemRates(query: string, args: ToolArgs = {}, stockOnly = false):
   }
   const rate = await getAssistantProductRate(selected.id);
   if (!rate) return { reply: "That item is no longer available. Search again." };
-  return { reply: [`*${selected.name}* [${selected.sku}]`, `Category: ${selected.category ?? "Uncategorised"}${selected.brand ? ` · Brand: ${selected.brand}` : ""}`, `Sale rate: ${rate.salesRate !== null ? money(rate.salesRate) : "No recorded sale rate"}`, ...[rate.purchaseRate1, rate.purchaseRate2, rate.purchaseRate3].map((price, i) => `Purchase rate ${i + 1}: ${price !== null ? money(price) : "No recorded rate"}`), `Stock: ${qty(rate.onHand ?? 0)} (base unit)`].join("\n") };
+  return { reply: [`*${selected.name}* [${selected.sku}]`, `Category: ${selected.category ?? "Uncategorised"}${selected.brand ? ` · Brand: ${selected.brand}` : ""}`, `Last purchase rate: ${rate.lastPurchaseRate !== null ? `${money(rate.lastPurchaseRate)}${rate.purchaseUnit ? ` per ${rate.purchaseUnit}` : ""}${rate.purchaseDate ? ` (${rate.purchaseDate})` : ""}` : "No recorded purchase"}`, `Current selling rate: ${rate.currentSellingRate !== null ? `${money(rate.currentSellingRate)}${rate.sellingUnit ? ` per ${rate.sellingUnit}` : ""}` : "No recorded selling rate"}`].join("\n") };
 }
 
 async function balance(query: string): Promise<ToolResult> {
@@ -312,6 +341,8 @@ async function draftPurchase(args: ToolArgs): Promise<ToolResult> {
 }
 
 const tools: Tool[] = [
+  { name: "identify_subject", run: identifySubject },
+  { name: "contact_request", run: contactRequest },
   { name: "recent_payments", run: recentPayments },
   { name: "recent_purchases", run: args => recentPurchases(args) },
   { name: "delete_stock_purchase", run: args => recentPurchases(args, true) },
@@ -404,7 +435,7 @@ export async function commitDraft(draft: PendingDraft): Promise<{ reply: string;
     return { reply: confirmation, outcome: "refused", retryDraft: { ...draft, tool: "prepare_system_action", action, fields: {}, args: confirmedArguments(action, args.map(encodeArgument)), operationId: `${draft.operationId}-reviewed`, confirmation } };
   }
   const recordId = typeof reply.result.id === "string" ? reply.result.id : undefined;
-  const proof: OutboundReply["proof"] = reply.outcome === "confirmed" ? recordId && /^(sales|payments|purchases|expenses|quotations|returns|stock-transfers|stock-adjustments|stock-conversions)\./.test(action) ? { kind: action.startsWith("expenses.") ? "expense" : "document", id: recordId } : { kind: "operation", id } : undefined;
+  const proof: OutboundReply["proof"] = reply.outcome === "confirmed" && sendsProof(action) ? recordId && /^(sales|payments|purchases|expenses|quotations|returns|stock-transfers|stock-adjustments|stock-conversions)\./.test(action) ? { kind: action.startsWith("expenses.") ? "expense" : "document", id: recordId } : { kind: "operation", id } : undefined;
   const completed = /\.(?:delete|cancel)/.test(action) ? "Deleted successfully." : "Saved successfully.";
   return { reply: reply.result.error || `${completed}${recordId ? `\nRecord: ${recordId}` : ""}`, outcome: reply.outcome, ...(proof ? { proof } : {}) };
 }

@@ -25,7 +25,7 @@ export function receiptPages(content: ReceiptContent): ReceiptContent[] {
 }
 
 let fonts: Promise<{ name: string; data: ArrayBuffer; weight: 400 | 600; style: "normal" }[]> | undefined;
-function receiptFonts() {
+export function receiptFonts() {
   return fonts ??= Promise.all(([400, 600] as const).map(async weight => {
     const buffer = await readFile(path.join(process.cwd(), "assets/fonts", weight === 400 ? "Inter-Regular.woff" : "Inter-Semibold.woff"));
     return { name: "ERP Inter", data: new Uint8Array(buffer).buffer, weight, style: "normal" as const };

@@ -11,6 +11,8 @@ import { money, qty } from "@/lib/format";
 import type { OutboundReply } from "./state";
 import { renderReceipt, type ReceiptContent } from "./receipt-image";
 import { sql } from "drizzle-orm";
+import { getInvoice } from "@/lib/actions/sales";
+import { renderInvoiceImages } from "./invoice-image";
 
 const MODULE_FOR_CODE: Record<string, string> = { SALES_INVOICE: "sales", SALES_RETURN: "sales", PURCHASE_INVOICE: "purchases", STOCK_OPENING: "purchases", PAYMENT_RECEIVED: "payments", PAYMENT_MADE: "payments", QUOTATION: "quotations", STOCK_TRANSFER: "stock_transfers", STOCK_ADJUSTMENT: "stock_adjustments", STOCK_CONVERSION: "stock_conversions", OPENING_BALANCE: "accounts", JOURNAL_ENTRY: "accounts" };
 
@@ -41,13 +43,20 @@ export async function proofContent(proof: NonNullable<OutboundReply["proof"]>): 
   requirePermission(session, moduleName, "view");
   const [row] = await db.select({ number: documents.number, date: documents.documentDate, status: documents.status, total: documents.grandTotal, paid: documents.paidAmount, subtotal: documents.subtotal, tax: documents.taxTotal, discount: documents.discountTotal, shipping: documents.shippingTotal, name: contacts.displayName, bank: sql<string>`coalesce(${bankAccounts.bankName},'') || ' · ' || ${bankAccounts.accountTitle}`, cash: cashAccounts.name }).from(documents).leftJoin(contacts, eq(contacts.id, documents.contactId)).leftJoin(bankAccounts, eq(bankAccounts.id, documents.bankAccountId)).leftJoin(cashAccounts, eq(cashAccounts.id, documents.cashAccountId)).where(and(eq(documents.id, proof.id), await companyInPermissionScope(documents.companyId, session, moduleName)));
   if (!row) return null;
-  const lines = await db.select({ name: items.name, sku: items.sku, quantity: documentLines.quantity, rate: documentLines.unitPrice, total: documentLines.lineTotal, unit: units.symbol }).from(documentLines).leftJoin(items, eq(items.id, documentLines.itemId)).leftJoin(units, eq(units.id, documentLines.unitId)).where(eq(documentLines.documentId, proof.id)).orderBy(documentLines.lineNo);
+  const lines = await db.select({ name: items.name, sku: items.sku, quantity: documentLines.quantity, rate: documentLines.unitPrice, total: documentLines.lineTotal, unit: sql<string>`coalesce(nullif(${units.symbol},''),${units.name})` }).from(documentLines).leftJoin(items, eq(items.id, documentLines.itemId)).leftJoin(units, eq(units.id, documentLines.unitId)).where(eq(documentLines.documentId, proof.id)).orderBy(documentLines.lineNo);
   return { title: `${type.code.replaceAll("_", " ")} · ${row.number}`, subtitle: `${row.date} · ${row.status}`, lines: [row.name ?? "", ...(row.cash || row.bank ? [`Account: ${row.cash ?? row.bank}`] : [])],
     ...(lines.length ? { table: { columns: ["Item", "Quantity", "Unit", "Rate", "Amount"], widths: [420, 150, 100, 200, 234], rows: lines.map(line => [line.name ?? "—", qty(line.quantity), line.unit ?? "—", money(line.rate), money(line.total)]) } } : {}),
     footer: [`Subtotal: ${money(row.subtotal)} · Discount: ${money(row.discount)}`, `Tax: ${money(row.tax)} · Shipping: ${money(row.shipping)}`, `Total: ${money(row.total)} · Paid: ${money(row.paid)}`] };
 }
 
 export async function proofImages(proof: NonNullable<OutboundReply["proof"]>): Promise<Buffer[]> {
+  if (proof.kind === "document") {
+    const [type] = await db.select({ code: documentTypes.code }).from(documents).innerJoin(documentTypes, eq(documentTypes.id, documents.documentTypeId)).where(eq(documents.id, proof.id));
+    if (type?.code === "SALES_INVOICE") {
+      const invoice = await getInvoice(proof.id);
+      return invoice ? renderInvoiceImages(invoice) : [];
+    }
+  }
   if (proof.kind === "ledger" && proof.channelIds && proof.channelIds.length > 1) {
     const images: Buffer[] = [];
     for (const channelId of proof.channelIds) images.push(...await proofImages({ ...proof, channelIds: [channelId] }));

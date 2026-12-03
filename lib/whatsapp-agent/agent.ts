@@ -86,7 +86,7 @@ export async function handleInboundMessage(message: { id: string; from: string; 
         return replyForTool(phone, session.userId, message.id, result, context);
       };
       if (command.kind !== "confirm" && command.kind !== "cancel" && !(await invalidatePending(phone))) return { reply: "Your confirmed save is still processing. Please wait before changing it." };
-      if (command.kind === "agent" && context.choice) {
+      if (command.kind !== "confirm" && command.kind !== "cancel" && context.choice) {
         const selected = choiceSelection(message.text, context.choice);
         if (selected) return toolReply(selected.tool, selected.args);
         if (context.choice.tool === "party_ledger" && context.choice.argument === "period") {

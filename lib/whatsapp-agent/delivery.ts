@@ -4,6 +4,7 @@ import { proofImages } from "./proof";
 import { runAsWhatsAppUser, sessionForWhatsAppNumber } from "./identity";
 import { finishInbound, releaseInbound, type OutboundReply } from "./state";
 import { PermissionError } from "@/lib/auth/permissions";
+import { isDeletionReply } from "./outcome";
 
 export async function deliverReply(message: { id: string; from: string }, outcome: OutboundReply): Promise<boolean> {
   try {
@@ -14,7 +15,7 @@ export async function deliverReply(message: { id: string; from: string }, outcom
         if (!sent.ok) throw new Error("Reply delivery failed");
       }
     }
-    if (outcome.proof) {
+    if (outcome.proof && !isDeletionReply(outcome.reply)) {
       const session = await sessionForWhatsAppNumber(message.from);
       if (!session) { await finishInbound(message.id); return true; }
       let images: Buffer[] = [];

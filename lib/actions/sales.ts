@@ -1,5 +1,6 @@
 "use server";
 import { withReadSnapshot } from "@/lib/db/read-snapshot";
+import { queryInvoiceLines } from "@/lib/queries/invoice-lines";
 import { documentHistoryWindow } from "@/lib/queries/history-window";
 import type { HistoryRequest } from "@/lib/history-window";
 
@@ -152,7 +153,7 @@ export async function listSales(filters: SalesFilters = {}, documentIds?: string
         unitPrice: documentLines.unitPrice,
         lineTotal: documentLines.lineTotal,
         unitName: units.name,
-        unitSymbol: units.symbol,
+        unitSymbol: sql<string>`coalesce(nullif(${units.symbol},''),${units.name})`,
       })
       .from(documentLines)
       .innerJoin(documents, eq(documents.id, documentLines.documentId))
@@ -345,20 +346,7 @@ export async function getInvoice(documentId: string) {
       .leftJoin(settings, and(eq(settings.companyId, documents.companyId), eq(settings.key, "invoice_footer")))
       .where(and(eq(documents.id, documentId), eq(documentTypes.code, "SALES_INVOICE"), await companyInPermissionScope(documents.companyId, session, "sales")))
       .limit(1),
-    db
-      .select({
-        itemName: items.name,
-        sku: items.sku,
-        quantity: documentLines.quantity,
-        unitPrice: documentLines.unitPrice,
-        lineTotal: documentLines.lineTotal,
-        unitSymbol: units.symbol,
-      })
-      .from(documentLines)
-      .leftJoin(items, eq(items.id, documentLines.itemId))
-      .leftJoin(units, eq(units.id, documentLines.unitId))
-      .where(eq(documentLines.documentId, documentId))
-      .orderBy(documentLines.lineNo),
+    queryInvoiceLines(documentId),
   ]);
 
   // Only sales invoices print as invoices — a purchase or a journal entry

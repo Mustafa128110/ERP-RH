@@ -3,6 +3,9 @@ export type WorkingDraft = { tool: string; args: Record<string, unknown> };
 export type Clarification = { field: string; options?: string[]; lineIndex?: number; jsonField?: "inputJson" | "fieldsJson" };
 export type ItemChoice = { tool: string; argument: string; options: { id: string; name: string; label: string }[]; query: string; offset: number; args?: Record<string, unknown>; resolveToName?: boolean };
 export const WRITE_TOOLS = new Set(["create_sale", "create_stock_purchase", "record_payment_received", "record_payment_made", "record_expense", "create_quotation", "create_stock_transfer", "create_stock_adjustment", "record_cash_transfer", "create_sales_return", "delete_stock_purchase", "prepare_system_action"]);
+export function settlementName(value: string): string {
+  return value.trim().replace(/^(?:(?:by|via|through|using|from|with)\s+)+/i, "").trim();
+}
 
 export function mergeDraft(previous: WorkingDraft | null, tool: string, supplied: Record<string, unknown>): WorkingDraft {
   const args = previous?.tool === tool || previous?.tool === "collect_details" && ["create_sale", "create_stock_purchase"].includes(tool) ? { ...previous.args } : {};
@@ -32,7 +35,7 @@ export function mergeDraft(previous: WorkingDraft | null, tool: string, supplied
 }
 
 export function clarifyDraft(message: string, draft: WorkingDraft, awaiting: Clarification, today: string): WorkingDraft | null {
-  const raw = message.trim();
+  const raw = awaiting.field === "payment" ? settlementName(message) : message.trim();
   let value: unknown = raw;
   if (awaiting.options?.length) {
     const index = /^#?(\d+)$/.exec(raw);
